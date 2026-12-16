@@ -86,7 +86,12 @@ Other changes:
   by hand if you don't want them.
 * With `simp_snmpd::manage_snmpd_group`, the group is named after
   `simp_snmpd::service_config_dir_group`. Earlier releases used the name in
-  `simp_snmpd::service_config_dir_owner`.
+  `simp_snmpd::service_config_dir_owner`. If the two names differ and
+  `simp_snmpd::snmpd_gid` is set, the old group still has that GID, and the new
+  group can't use it. Before upgrading, give the old group an unused GID with
+  `groupmod -g <unused GID> <old group>`, then change the group of any files
+  that still use the old GID.
+* puppetlabs/stdlib 9.2.0 or later is required.
 
 `simp_snmpd::fips` and `simp_snmpd::system_info` are deprecated and have no
 effect. Remove them from Hiera.

@@ -31,9 +31,23 @@ describe 'simp_snmpd::firewall_list' do
       'dtlsudp:my.server.com' => ['udp', 10_161, 'auto'],
       'dtls:my.server.com:9161' => ['udp', 9161, 'auto'],
       'dtlsudp6:my.server.com' => ['udp', 10_161, 'ipv6'],
+      'tls:[2001:db8::1]' => ['tcp', 10_161, 'auto'],
+      'tls:[2001:db8::1]:9161' => ['tcp', 9161, 'auto'],
+      'dtls:[2001:db8::1]' => ['udp', 10_161, 'auto'],
+      'ssh:[2001:db8::1]' => ['tcp', 22, 'auto'],
+      'udp6:[2001:db8::1]' => ['udp', 161, 'ipv6'],
+      'tls:192.0.2.1' => ['tcp', 10_161, 'auto'],
+      'udp:192.0.2.1' => ['udp', 161, 'ipv4'],
+      '192.0.2.1' => ['udp', 161, 'ipv4'],
     }.each do |address, rule|
       it "opens #{rule[1]}/#{rule[0]} for #{address}" do
         is_expected.to run.with_params([address]).and_return([rule])
+      end
+    end
+
+    ['127.0.0.1', 'udp:127.0.0.1', 'tcp:localhost:161', 'udp6:[::1]'].each do |address|
+      it "opens nothing for #{address}" do
+        is_expected.to run.with_params([address]).and_return([])
       end
     end
   end

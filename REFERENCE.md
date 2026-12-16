@@ -860,8 +860,8 @@ Alias of
 
 ```puppet
 Struct[{
-  Optional['authpass'] => Optional[Variant[Enum['undef','UNDEF'], String[8], Sensitive[String[8]]]],
-  Optional['privpass'] => Optional[Variant[Enum['undef','UNDEF'], String[8], Sensitive[String[8]]]],
+  Optional['authpass'] => Optional[Variant[Enum['undef','UNDEF'], String[8]]],
+  Optional['privpass'] => Optional[Variant[Enum['undef','UNDEF'], String[8]]],
   Optional['authtype'] => Optional[Simp_snmpd::Authtype],
   Optional['privtype'] => Optional[Simp_snmpd::Privtype],
 }]

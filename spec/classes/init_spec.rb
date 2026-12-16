@@ -241,18 +241,6 @@ describe 'simp_snmpd' do
           it { is_expected.not_to contain_snmp__snmpv3_user('generated').with_privpass('UNDEF') }
           it { is_expected.to contain_snmp__snmpv3_user('explicit').with_authpass('my-undef-password') }
         end
-        context 'with Sensitive passwords' do
-          let(:params) do
-            {
-              v3_users_hash: {
-                secretuser: { 'authpass' => sensitive('Passw0rdPassword'), 'privpass' => sensitive('Passw0rdPassword') },
-              },
-            }
-          end
-
-          it { is_expected.to compile.with_all_deps }
-          it { is_expected.to contain_snmp__snmpv3_user('secretuser').with_authpass(sensitive('Passw0rdPassword')) }
-        end
         {
           'an unknown key' => [{ 'authpas' => 'Passw0rdPassword' }, %r{unrecognized key 'authpas'}],
           'a password shorter than 8 characters' => [{ 'authpass' => 'short' }, %r{parameter 'v3_users_hash'.*authpass}],
