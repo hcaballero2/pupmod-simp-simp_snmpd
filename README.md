@@ -7,16 +7,17 @@
 #### Table of Contents
 
 1. [Description](#description)
-2. [Breaking changes in 4.0.0](#breaking-changes-in-400)
-3. [Breaking changes in 3.0.0](#breaking-changes-in-300)
-4. [Setup - The basics of getting started with simp_snmp](#setup)
+2. [Breaking changes in 5.0.0](#breaking-changes-in-500)
+3. [Breaking changes in 4.0.0](#breaking-changes-in-400)
+4. [Breaking changes in 3.0.0](#breaking-changes-in-300)
+5. [Setup - The basics of getting started with simp_snmp](#setup)
     * [What simp_snmp affects](#what-simp_snmp-affects)
     * [Setup requirements](#setup-requirements)
     * [Beginning with simp_snmp](#beginning-with-simp_snmp)
-5. [Usage - Configuration options and additional functionality](#usage)
-6. [Reference - An under-the-hood peek at what the module is doing and how](#reference)
-7. [Limitations - OS compatibility, etc.](#limitations)
-8. [Development - Guide for contributing to the module](#development)
+6. [Usage - Configuration options and additional functionality](#usage)
+7. [Reference - An under-the-hood peek at what the module is doing and how](#reference)
+8. [Limitations - OS compatibility, etc.](#limitations)
+9. [Development - Guide for contributing to the module](#development)
     * [Acceptance Tests - Beaker env variables](#acceptance-tests)
 
 ## Description
@@ -51,12 +52,56 @@ puppet-snmp directly.
 
 #TODO add tsm and configure snmp to use encryption
 
+## Breaking changes in 5.0.0
+
+The module no longer accepts `MD5` authentication or `DES` privacy on any OS
+release. Catalog compilation fails when either one is used in:
+
+* `simp_snmpd::defauthtype`, `simp_snmpd::defprivtype` or
+  `simp_snmpd::supported_privtypes`
+* any user's `authtype` or `privtype` in `simp_snmpd::v3_users_hash`
+
+Before upgrading, change `MD5` to `SHA` or `SHA-256`, and `DES` to `AES` or
+`AES-256`, in Hiera. Change the SNMP managers that log in as those users at the
+same time: they can't log in until their settings match. The default users
+already use `SHA` and `AES`.
+
+Other changes:
+
+* `/etc/snmp/simp_snmpd.d` is no longer purged by default. To keep deleting the
+  files in it that Puppet doesn't manage, set
+  `simp_snmpd::purge_simp_snmpd_dir: true`. This also deletes files that an
+  administrator added. Without the purge, setting `simp_snmpd::rsync_dlmod`
+  back to `false` leaves `dlmod.conf` in place, and snmpd keeps loading those
+  modules until you delete it.
+* Each user in `simp_snmpd::v3_users_hash` must match the
+  `Simp_snmpd::V3user` type. Compilation fails on a setting other than
+  `authpass`, `privpass`, `authtype` and `privtype`, which earlier releases
+  ignored. A password must be at least 8 characters. `snmp_ro: ~` still leaves
+  out a default user.
+* `simp_snmpd::user_snmpd_dir` is left alone when `simp_snmpd::include_userdir`
+  is `false`, and `simp_snmpd::user_trapd_dir` is left alone when
+  `simp_snmpd::trap_service_ensure` is `stopped`. Earlier releases removed
+  them. snmpd and snmptrapd don't read the directories in that case. Delete them
+  by hand if you don't want them.
+* With `simp_snmpd::manage_snmpd_group`, the group is named after
+  `simp_snmpd::service_config_dir_group`. Earlier releases used the name in
+  `simp_snmpd::service_config_dir_owner`. If the two names differ and
+  `simp_snmpd::snmpd_gid` is set, the old group still has that GID, and the new
+  group can't use it. Before upgrading, give the old group an unused GID with
+  `groupmod -g <unused GID> <old group>`, then change the group of any files
+  that still use the old GID.
+* puppetlabs/stdlib 9.2.0 or later is required.
+
+`simp_snmpd::fips` and `simp_snmpd::system_info` are deprecated and have no
+effect. Remove them from Hiera.
+
 ## Breaking changes in 4.0.0
 
 Catalog compilation now fails when `simp_snmpd::defprivtype` or any user's
 `privtype` in `simp_snmpd::v3_users_hash` is not in
-`simp_snmpd::supported_privtypes`. The module's data lists `DES` only on EL8:
-net-snmp on EL9 and later has no DES support, so snmpd skipped those users.
+`simp_snmpd::supported_privtypes`. In 4.x, the module's data lists `DES` only on
+EL8: net-snmp on EL9 and later has no DES support, so snmpd skipped those users.
 Before upgrading, change `DES` to `AES` (or `AES-256`) in
 Hiera, including a `DES` default that every user overrides. EL8 is unaffected.
 
@@ -142,18 +187,15 @@ will create two users:
   - User passwords are automatically generated using SIMP's passgen from the
     simplib module.  The SIMP user guide General Administration section gives
     information on where these passwords are stored.
-  - The passwords for the users are configured when SNMP is configured the
-    first time.  If you need to change them, you will need to use the `snmpusm`
-    command, or remove  `/var/lib/net-snmp` and run `puppet` again to
-    regenerate all of them.
-  - Each user's `authtype` (`SHA`, `SHA-256` or `MD5`) and `privtype` (`AES`,
-    `AES-256` or `DES`) default to `simp_snmpd::defauthtype` and
+  - To change a user's password, change `authpass` or `privpass` in
+    `simp_snmpd::v3_users_hash`.  The next `puppet` run recreates the user, and
+    the old password stops working.
+  - Each user's `authtype` (`SHA` or `SHA-256`) and `privtype` (`AES` or
+    `AES-256`) default to `simp_snmpd::defauthtype` and
     `simp_snmpd::defprivtype`, which are `SHA` and `AES`.  A `privtype` that
-    isn't in `simp_snmpd::supported_privtypes` is rejected (by default, `DES`
-    on EL9 and later, where net-snmp does not support it), and `MD5` and `DES`
-    are rejected in FIPS mode.
+    isn't in `simp_snmpd::supported_privtypes` is rejected.
   - For `AES-256`, use `SHA-256` authentication if the user must work with
-    any SNMP manager.  With `SHA` or `MD5`, net-snmp extends the `AES-256`
+    any SNMP manager.  With `SHA`, net-snmp extends the `AES-256`
     key as described in draft-blumenthal-aes-usm-04, and managers that use
     the Reeder (Cisco) extension (`AES-256C` in net-snmp) can't talk to the
     user.
@@ -211,8 +253,6 @@ in the user directory.
 NOTE: If the system variables are set in a configuration file then `net-snmp`
 marks them as not writable and will not allow them to be changed via `snmpset`
 or other client utilities.
-To be able to set information via a client, set `simp_snmpd::system_info` to
-false and the defaults will not be set in the configuration file.
 
 ### SNMP Client
 

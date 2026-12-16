@@ -1,3 +1,47 @@
+* Wed Dec 16 2026 Hazel Caballero <hazel@sicura.us> - 5.0.0
+- BREAKING: Remove `MD5` from the accepted authentication types and `DES` from
+  the accepted privacy types, on every OS release. Compilation fails when
+  `simp_snmpd::defauthtype`, `simp_snmpd::defprivtype`,
+  `simp_snmpd::supported_privtypes`, or a user's `authtype` or `privtype` in
+  `simp_snmpd::v3_users_hash` uses one of them. Change `MD5` to `SHA` or
+  `SHA-256`, and `DES` to `AES` or `AES-256`, in Hiera before upgrading, and
+  change the SNMP managers that log in as those users at the same time.
+- BREAKING: Stop purging `simp_snmpd::simp_snmpd_dir` by default. Set the new
+  `simp_snmpd::purge_simp_snmpd_dir` to `true` to keep deleting the files in it
+  that Puppet doesn't manage.
+- BREAKING: Check each user in `simp_snmpd::v3_users_hash` against the new
+  `Simp_snmpd::V3user` type. Compilation fails on an unknown setting, which was
+  ignored before, or a password shorter than 8 characters. Correct them in Hiera
+  before upgrading.
+- BREAKING: Leave `simp_snmpd::user_snmpd_dir` and `simp_snmpd::user_trapd_dir`
+  alone when `simp_snmpd::include_userdir` is `false` or the trap service is
+  stopped, instead of removing them. Delete them by hand if you don't want them.
+- BREAKING: Name the group that `simp_snmpd::manage_snmpd_group` creates after
+  `simp_snmpd::service_config_dir_group`. It was named after
+  `simp_snmpd::service_config_dir_owner`. If the two names differ and
+  `simp_snmpd::snmpd_gid` is set, give the old group another GID before
+  upgrading.
+- BREAKING: Require puppetlabs/stdlib 9.2.0 or later. Upgrade it before, or
+  together with, this release.
+- Add the `Simp_snmpd::Authtype` and `Simp_snmpd::Privtype` data types
+- Deprecate `simp_snmpd::fips`, which no longer has any effect. It only rejected
+  `MD5` and `DES` in FIPS mode. Remove it from Hiera.
+- Deprecate `simp_snmpd::system_info`, which has no effect. Remove it from
+  Hiera.
+- Write every module in `simp_snmpd::dlmods` to `dlmod.conf`. Only the last one
+  was written.
+- Open the right firewall ports for TLS and DTLS addresses in
+  `simp_snmpd::agentaddress`: `tls` and `tlstcp` open a TCP port, and the
+  default port is 10161
+- Open the default port for an address in `simp_snmpd::agentaddress` that has an
+  IPv4 address and no port. The first number of the address was used as the
+  port. `ssh` with an IPv6 address and no port now opens 22 instead of 161, and
+  a loopback address never opens a port.
+- Use a password in `simp_snmpd::v3_users_hash` as given when it contains
+  `undef`. It was replaced with a generated password.
+- Show the SNMP version in the message for an unsupported
+  `simp_snmpd::version`
+
 * Thu Dec 10 2026 Steven Pritchard <steve@sicura.us> - 4.1.0
 - Allow `AES-256` privacy with `SHA` and `MD5` authentication, for the
   default and for users. puppet/snmp 8.1.0 computes their keys the way

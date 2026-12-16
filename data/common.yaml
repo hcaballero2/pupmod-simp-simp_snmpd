@@ -13,7 +13,6 @@ lookup_options:
     merge:
       strategy: hash
 
-# net-snmp on EL9 and later has no DES; data/os/RedHat-8.yaml adds it.
 simp_snmpd::supported_privtypes:
   - 'AES'
   - 'AES-256'

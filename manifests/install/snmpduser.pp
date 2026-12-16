@@ -15,7 +15,7 @@ class simp_snmpd::install::snmpduser {
   }
   if $simp_snmpd::manage_snmpd_group {
     if $simp_snmpd::service_config_dir_group != 'root' {
-      group { $simp_snmpd::service_config_dir_owner:
+      group { $simp_snmpd::service_config_dir_group:
         ensure => present,
         gid    => $simp_snmpd::snmpd_gid,
         system => 'no'

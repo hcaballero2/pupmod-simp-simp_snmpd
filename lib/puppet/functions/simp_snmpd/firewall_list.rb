@@ -19,11 +19,11 @@ Puppet::Functions.create_function(:'simp_snmpd::firewall_list') do
       parts = addr.split(':')
       # Check if there is a protocol specified
       case parts[0]
-      when %r{^(?i:(((udp)(((ip)?v)?6)?)|dtlsudp))$}
+      when %r{^(?i:(((udp)(((ip)?v)?6)?)|dtls(udp)?6?))$}
         protocol = 'udp'
         specifier = parts[0]
         parts.shift
-      when %r{^(?i:(((tcp)(((ip)?v)?6)?)|ssh|tsl(tcp)?))$}
+      when %r{^(?i:(((tcp)(((ip)?v)?6)?)|ssh|tls(tcp)?))$}
         specifier = parts[0]
         protocol = 'tcp'
         parts.shift
@@ -36,13 +36,12 @@ Puppet::Functions.create_function(:'simp_snmpd::firewall_list') do
         protocol = 'udp'
         specifier = 'udp'
       end
-      if parts.count == 2
+      if ['localhost', '127.0.0.1'].include? parts[0]
+        # snmpd only listens on loopback, so no port needs to be opened
+        parts = []
+      elsif parts.count == 2
         # there is a host name or IPV4 address in part[0] and a port in part 1
-        if ['localhost', '127.0.0.1'].include? parts[0]
-          parts = []
-        else
-          parts.shift
-        end
+        parts.shift
       elsif parts.count > 2
         # we have an ipv6 address.
         all = parts.join.split(']')
@@ -51,21 +50,25 @@ Puppet::Functions.create_function(:'simp_snmpd::firewall_list') do
                 elsif all[1]
                   [ all[1] ]
                 else
-                  [ '161' ]
+                  # no port was given, so the default is set below
+                  [ '' ]
                 end
         # No "else" because there is either one part and it is taken take care of in the next section
         # or no parts and nothing needs to be done.
       end
       next unless parts.one?
-      # Check it parts is a port.  If not it is a specifier without
-      # a port so we set the default
-      x = parts[0].to_i
+      # Check if parts is a port.  If not it is a specifier without
+      # a port so we set the default.  Only digits are a port: an IPV4
+      # address starts with digits too.
+      x = parts[0].match?(%r{\A\d+\z}) ? parts[0].to_i : 0
       port = if (x > 0) && (x < 65_535)
                x
              else
                case specifier
                when %r{^(?i:ssh)$}
                  22
+               when %r{^(?i:d?tls)}
+                 10_161
                else
                  161
                end
