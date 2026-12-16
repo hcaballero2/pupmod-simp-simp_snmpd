@@ -29,12 +29,12 @@ class simp_snmpd::rsync {
     }
 
     if $simp_snmpd::dlmods {
-      $_dlmods = $simp_snmpd::dlmods.map |$dlname| { "dlmod ${dlname} ${simp_snmpd::rsync_dlmod_dir}/dlmod/${dlname}.so" }
+      $_dlmods = $simp_snmpd::dlmods.map |$dlname| { "dlmod ${dlname} ${simp_snmpd::rsync_dlmod_dir}/dlmod/${dlname}.so\n" }
       file { "${simp_snmpd::simp_snmpd_dir}/dlmod.conf":
         owner   => $simp_snmpd::service_config_dir_owner,
         group   => $simp_snmpd::service_config_dir_group,
         mode    => '0750',
-        content => $_dlmods,
+        content => $_dlmods.join,
         notify  => Service['snmpd']
       }
     }

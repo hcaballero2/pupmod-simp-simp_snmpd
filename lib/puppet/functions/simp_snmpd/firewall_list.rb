@@ -19,11 +19,11 @@ Puppet::Functions.create_function(:'simp_snmpd::firewall_list') do
       parts = addr.split(':')
       # Check if there is a protocol specified
       case parts[0]
-      when %r{^(?i:(((udp)(((ip)?v)?6)?)|dtlsudp))$}
+      when %r{^(?i:(((udp)(((ip)?v)?6)?)|dtls(udp)?6?))$}
         protocol = 'udp'
         specifier = parts[0]
         parts.shift
-      when %r{^(?i:(((tcp)(((ip)?v)?6)?)|ssh|tsl(tcp)?))$}
+      when %r{^(?i:(((tcp)(((ip)?v)?6)?)|ssh|tls(tcp)?))$}
         specifier = parts[0]
         protocol = 'tcp'
         parts.shift
@@ -66,6 +66,8 @@ Puppet::Functions.create_function(:'simp_snmpd::firewall_list') do
                case specifier
                when %r{^(?i:ssh)$}
                  22
+               when %r{^(?i:d?tls)}
+                 10_161
                else
                  161
                end

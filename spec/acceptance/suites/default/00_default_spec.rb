@@ -35,11 +35,6 @@ describe 'simp_snmpd class' do
           privtype: 'AES-256'
           authpass: 'KeepItSecret'
           privpass: 'KeepItSafe'
-        md5_aes256:
-          authtype: 'MD5'
-          privtype: 'AES-256'
-          authpass: 'KeepItSecret'
-          privpass: 'KeepItSafe'
         sha256_aes256:
           authtype: 'SHA-256'
           privtype: 'AES-256'
@@ -50,7 +45,6 @@ describe 'simp_snmpd class' do
           secname:
             - snmp_ro
             - sha_aes256
-            - md5_aes256
             - sha256_aes256
       # Listen on all interfaces
       simp_snmpd::agentaddress:
@@ -102,7 +96,6 @@ describe 'simp_snmpd class' do
           included:
             - '.1.3.6.1.2.1.1'
             - '.1.3.6.1.2.1.25'
-      simp_snmpd::system_info: false
       # Listen on all interfaces (0.0.0.0) for both UDP and TCP so the
       # 'check remote' tests can reach the daemon from the other host.
       #
@@ -173,7 +166,7 @@ describe 'simp_snmpd class' do
       # The idempotency check above also covers these users: a key that
       # doesn't match what net-snmp stored makes snmp::snmpv3_user recreate
       # the user and restart snmpd on every run.
-      { 'sha_aes256' => 'SHA', 'md5_aes256' => 'MD5', 'sha256_aes256' => 'SHA-256' }.each do |user, authtype|
+      { 'sha_aes256' => 'SHA', 'sha256_aes256' => 'SHA-256' }.each do |user, authtype|
         it "returns snmp data for #{authtype}/AES-256 user #{user}" do
           result = on(node, "/usr/bin/snmpwalk -v 3 -l authPriv -u #{user} -a #{authtype} -A KeepItSecret -x AES-256 -X KeepItSafe localhost sysLocation.0")
           expect(result.stdout).to include('SNMPv2-MIB::sysLocation.0 = STRING: Unknown')
@@ -186,6 +179,37 @@ describe 'simp_snmpd class' do
       end
     end
   end
+  context 'with changed credentials for existing users' do
+    let(:changed_hieradata) do
+      data = YAML.safe_load(snmphieradata)
+      data['simp_snmpd::v3_users_hash']['snmp_ro']['authtype'] = 'SHA-256'
+      data['simp_snmpd::v3_users_hash']['snmp_rw']['authpass'] = 'ANewSecret'
+      data.to_yaml
+    end
+
+    hosts.each do |node|
+      it 'applies the change and is idempotent' do
+        set_hieradata_on(node, changed_hieradata, 'default')
+        apply_manifest_on(node, manifest, catch_failures: true)
+        apply_manifest_on(node, manifest, catch_changes: true)
+      end
+
+      {
+        'snmp_ro' => [['SHA-256', 'KeepItSecret'], ['SHA', 'KeepItSecret']],
+        'snmp_rw' => [['SHA', 'ANewSecret'], ['SHA', 'KeepItSecret']],
+      }.each do |user, (current, previous)|
+        it "accepts the new credentials for #{user}" do
+          result = on(node, "/usr/bin/snmpwalk -v 3 -l authPriv -u #{user} -x AES -X KeepItSafe -a #{current[0]} -A #{current[1]} localhost sysLocation.0")
+          expect(result.stdout).to include('SNMPv2-MIB::sysLocation.0 = STRING: Unknown')
+        end
+
+        it "rejects the old credentials for #{user}" do
+          on(node, "/usr/bin/snmpwalk -v 3 -l authPriv -u #{user} -x AES -X KeepItSafe -a #{previous[0]} -A #{previous[1]} localhost sysLocation.0", acceptable_exit_codes: [1])
+        end
+      end
+    end
+  end
+
   context 'with snmpd hiera hash updates' do
     hosts.each do |node|
       it 'removes SNMPv3 users' do

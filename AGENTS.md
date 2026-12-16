@@ -28,31 +28,31 @@ when either rsync toggle is on (`init.pp`).
 
 The public entry class is `simp_snmpd`. `simp_snmpd::install` and `simp_snmpd::rsync` are also **not** `assert_private()`'d; every other class is (see the Gotchas section for the list). `simp_snmpd::install::vacmusers` is a
 private *parameterized* class (it takes a `$daemon`), and the four functions plus
-three types are the data-transformation layer.
+types are the data-transformation layer.
 
 - **`simp_snmpd` (`manifests/init.pp`)** — Public class. Four **required,
   defaultless** `Hash` parameters — `$v3_users_hash`, `$view_hash`,
   `$group_hash`, `$access_hash` (`init.pp`) — are supplied from module
-  data (`data/common.yaml`) and deep-merged (all four have `merge: strategy:
-  hash` `lookup_options`, `data/common.yaml`). `$snmpd_options` is likewise
+  data (`data/common.yaml`) and merged by top-level key (all four have
+  `merge: strategy: hash` `lookup_options`, `data/common.yaml`): a higher
+  layer's entry replaces a lower layer's entry whole. `$snmpd_options` is likewise
   required and comes from data (`data/common.yaml` → `'-LS0-6d'`). Version-gates
   on `$version == 3`: any other value just emits a `notify` telling you to use
-  `puppet/snmp` directly (`init.pp`). The nine `simp_options::*` defaults
+  `puppet/snmp` directly (`init.pp`). The seven `simp_options::*` defaults
   are the config seam (see the table below).
 
 - **`simp_snmpd::install` (`manifests/install.pp`)** — Runs *before* config.
   Key behaviours:
-  - **FIPS pre-flight** (`install.pp`): if `$fips` **or** the
-    `fips_enabled` fact is true, `fail()`s when `$defauthtype == 'MD5'` or
-    `$defprivtype == 'DES'` — those algorithms are not FIPS-allowed. (The same
-    check is repeated per-user in `vacmusers`, see below.)
+  - **Privacy type check** (`install.pp`): `fail()`s when `$defprivtype` is not
+    in `$supported_privtypes`. (The same check is repeated per-user in
+    `vacmusers`, see below.)
   - **includeDir wiring** (`install.pp`): always adds `includeDir
     ${simp_snmpd_dir}`; when `$include_userdir` is true it *also* creates and
     includes `${user_snmpd_dir}`. Order matters — "last one wins", so the
     user directory is listed after the SIMP directory so operators can override
     SIMP's files (`install.pp`).
-  - Manages `${simp_snmpd_dir}` as a **recursed, purged** directory
-    (`install.pp`) — files not managed by Puppet in there are removed.
+  - Manages `${simp_snmpd_dir}` (`install.pp`). It is recursed and purged only
+    when `$purge_simp_snmpd_dir` is true (default false).
   - `manage_client` (`install.pp`): when true, seeds `snmp.conf` client
     defaults (`defVersion`/`defSecurityModel`/`defSecurityLevel`/`defAuthType`/
     `defPrivType`/`mibdirs`). When false, `$_snmp_config = []` and the class
@@ -61,7 +61,8 @@ three types are the data-transformation layer.
   - `$_autoupgrade` is derived from `$package_ensure`: `true` only when it is
     `'latest'` (`install.pp`).
   - Trap config dir (`install.pp`): the user trap dir + `includeDir` line
-    are only created when `$trap_service_ensure != 'stopped'`.
+    are only declared when `$trap_service_ensure != 'stopped'`. Otherwise the
+    directory is unmanaged, not removed.
   - **Data transform** (`install.pp`): calls the three list functions to
     turn the view/group/access hashes into arrays of `snmpd.conf` directive
     strings, then declares `class { 'simp_snmpd::install::vacmusers': daemon =>
@@ -78,9 +79,10 @@ three types are the data-transformation layer.
     otherwise it uses the supplied value (`vacmusers.pp`).
   - `authtype`/`privtype` default to `$defauthtype`/`$defprivtype` when unset
     (`vacmusers.pp`).
-  - **Per-user FIPS guard** (`vacmusers.pp`): re-checks the *resolved*
-    per-user auth/priv types (which may differ from the class defaults) and
-    `fail()`s on `MD5`/`DES` under FIPS.
+  - **Per-user check** (`vacmusers.pp`): `Simp_snmpd::V3user` on
+    `$v3_users_hash` checks the keys, types and password length. This class
+    then `fail()`s, naming the user, when the *resolved* privacy type is not in
+    `$supported_privtypes`.
 
 - **`simp_snmpd::config` (`manifests/config.pp`)** — `contain`s
   `config::agent` unconditionally, then `include`s `config::firewall`
@@ -149,6 +151,8 @@ of `snmpd.conf` directive strings):
 
 **Types** (`types/`):
 
+- `Simp_snmpd::Authtype = Enum['SHA','SHA-256']` (`authtype.pp`).
+- `Simp_snmpd::Privtype = Enum['AES','AES-256']` (`privtype.pp`).
 - `Simp_snmpd::Seclevel = Enum['noAuthNoPriv','authNoPriv','authPriv']`
   (`seclevel.pp`).
 - `Simp_snmpd::Secmodel = Enum['usm']` — **USM only** by design; the broader
@@ -169,14 +173,12 @@ main config files).
 - **This module does not manage snmptrap.** It only lays down an `includeDir`
   for the trap daemon and leaves the service `stopped` by default
   (`init.pp`, `install.pp`).
-- **FIPS is enforced in two places.** Class-level pre-flight on the *defaults*
-  (`install.pp`) and per-user on the *resolved* types
-  (`vacmusers.pp`). A user can set a per-user `authtype`/`privtype` that
-  passes the class check but fails the per-user check. Both trigger on `$fips`
-  **or** the live `fips_enabled` fact.
-- **The `${simp_snmpd_dir}` is purged** (`install.pp`) — anything Puppet
-  doesn't manage there is deleted. The `${user_snmpd_dir}` (`snmpd.d`) is the
-  intended place for out-of-band operator config, and only exists when
+- **`MD5` and `DES` are never accepted**, although `puppet/snmp` allows them.
+  Parameter types reject them, for the defaults and for each user.
+- **`fips` is deprecated and has no effect** (`init.pp`).
+- **Purging `${simp_snmpd_dir}` is opt-in** (`$purge_simp_snmpd_dir`,
+  `install.pp`) because it deletes anything Puppet doesn't manage there. The
+  `${user_snmpd_dir}` (`snmpd.d`) is the intended place for out-of-band operator config, and is only managed when
   `$include_userdir` is true.
 - **Passwords are auto-generated and stable** via `simplib::passgen` keyed on
   the username (`vacmusers.pp`) and on `snmp_${environment}_${downcase(os_name)}` for rsync (`rsync.pp` downcases the OS name). Omitting `authpass`/`privpass` is the norm,
@@ -188,8 +190,7 @@ main config files).
 - **`rsync` and `install` are the non-private classes besides the entry class** — neither `rsync.pp` nor `install.pp` calls `assert_private()`, unlike the other seven manifests (which do).
 - **`snmpduser` no-ops for `root`.** User/group are only created when the
   configured owner/group differs from `'root'` (`snmpduser.pp`).
-- **`system_info` is deprecated** — `puppet/snmp` always sets the system
-  parameters, so there is no way to leave them writable (`init.pp`).
+- **`system_info` is deprecated and has no effect** (`init.pp`).
 - **`simp/simp_options` is NOT a declared dependency**, yet the manifest reads
   the `simp_options::*` seam via `simplib::lookup` (provided by `simp/simplib`).
   Keep the explicit `default_value` on every lookup.
@@ -203,7 +204,7 @@ Six of the nine classes are private (the three that are **not**: `simp_snmpd`, `
 ## The `simp_options` / `simplib::lookup` seam
 
 This is the module's SIMP-integration seam (the natural target for a lookup-path
-unit test). All eight calls are parameter defaults in `manifests/init.pp`:
+unit test). All seven calls are parameter defaults in `manifests/init.pp`:
 
 | File | Key | `default_value` |
 |------|-----|-----------------|
@@ -212,7 +213,6 @@ unit test). All eight calls are parameter defaults in `manifests/init.pp`:
 | `init.pp` | `simp_options::firewall` | `false` |
 | `init.pp` | `simp_options::syslog` | `false` |
 | `init.pp` | `simp_options::logrotate` | `false` |
-| `init.pp` | `simp_options::fips` | `false` |
 | `init.pp` | `simp_options::trusted_nets` | `['127.0.0.1']` |
 | `init.pp` | `simp_options::package_ensure` | `'installed'` |
 
@@ -251,10 +251,10 @@ to `openvox`, update the `Gemfile` gem (below) to match.
 
 - `manifests/init.pp` — public `simp_snmpd` class; parameters + the version gate
   and install→config→service chain.
-- `manifests/install.pp` — `simp_snmpd::install`; FIPS pre-flight, includeDir
+- `manifests/install.pp` — `simp_snmpd::install`; privacy type check, includeDir
   wiring, data transform, the `class { 'snmp' }` declaration.
 - `manifests/install/vacmusers.pp` — private, `$daemon`-parameterized; creates
-  `snmp::snmpv3_user` per user (auto-passgen, per-user FIPS guard).
+  `snmp::snmpv3_user` per user (auto-passgen, per-user type check).
 - `manifests/install/snmpduser.pp` — private; optional owner user/group.
 - `manifests/config.pp` — private; contains `config::agent`, gates the two
   optional config classes.
@@ -263,7 +263,7 @@ to `openvox`, update the `Gemfile` gem (below) to match.
 - `manifests/rsync.pp` — `simp_snmpd::rsync`; dlmod/MIB rsync (non-private).
 - `lib/puppet/functions/simp_snmpd/{accesslist,firewall_list,grouplist,viewlist}.rb`
   — Ruby functions that build `snmpd.conf` directive arrays.
-- `types/{seclevel,secmodel,vacmlevel}.pp` — the three custom data types.
+- `types/{authtype,privtype,seclevel,secmodel,vacmlevel}.pp` — the custom data types.
 - `templates/snmpd/agent.conf.epp`, `templates/snmp/{snmpd,snmptrapd}.conf.erb`
   — config templates.
 - `data/common.yaml` — required hashes (users/views/groups/access), their
@@ -316,8 +316,8 @@ puppet_version` — the **`puppet` gem only** (`Gemfile`), matching the older
   security models here — send those to `puppet/snmp` directly.
 - Build `snmpd.conf` directives through the four functions; keep their strict
   validation (unknown keys raise) rather than silently accepting bad hashes.
-- Enforce FIPS at both the class default level and per-user, matching the
-  existing double check — never let `MD5`/`DES` through under FIPS.
+- Check auth/priv types both for the class defaults and per user. Never accept
+  `MD5` or `DES`.
 - Guard every optional integration with `simplib::assert_optional_dependency`
   plus its `simp_options::*` toggle; don't hard-`include` optional modules.
 - Route SIMP feature toggles through `simplib::lookup('simp_options::*', {

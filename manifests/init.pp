@@ -22,12 +22,17 @@
 # @param service_config
 #   Location of the snmpd daemon configuration file
 # @param simp_snmpd_dir
-#   Directory of *.conf files which include snmpd directives.  Files in this
-#   directory are managed by puppet.
+#   Directory of *.conf files which include snmpd directives.  Puppet manages
+#   the files that this module creates in it.
+# @param purge_simp_snmpd_dir
+#   Delete everything in `simp_snmpd_dir` that Puppet doesn't manage.  This is
+#   destructive: it also removes files added by an administrator or by an
+#   earlier run with different settings.
 # @param include_userdir
 #   If set to true the user_snmpd_dir will be created and an include directive for it
 #   put in the service_config file.  This will allow users to override values in the service config
-#   file or add values that are not included by the interface.
+#   file or add values that are not included by the interface.  If set to false, the
+#   include directive is left out and an existing user_snmpd_dir is left alone.
 # @param user_snmpd_dir
 #   Directory where users can include *.conf files with snmpd configuration items
 #   that will be included.  This directory is not managed by simp.  Users can put
@@ -50,6 +55,7 @@
 #   This profile does not configure snmptrap but buts down a configuration file that tells
 #   the snmptrap daemon to look in this directory for configuration files.
 #   This directory is only created if trap_service_ensure is set to running.
+#   Otherwise an existing directory is left alone.
 # @param snmptrapd_options
 #   Options to pass to the trap daemon on start up.
 #
@@ -113,7 +119,9 @@
 #
 # USM/VACM parameters
 # @param v3_users_hash
-#   A hash of users to create for USM access. Also see README for details
+#   A hash of users to create for USM access. Each user name maps to a
+#   `Simp_snmpd::V3user`, or to nothing (`~`) to leave out a user that a lower
+#   Hiera layer defines. Also see README for details
 # @see man snmpd.conf  SNMPv3 with the User-based Security Model (USM) section
 # @param view_hash
 #   Hash of views to create for VACM
@@ -132,7 +140,7 @@
 #   The default privacy type used for encrypting communication when using usm,
 #   and for any user in `v3_users_hash` that does not set `privtype`.
 #
-#   With `SHA` or `MD5` authentication, net-snmp extends the `AES-256` key
+#   With `SHA` authentication, net-snmp extends the `AES-256` key
 #   as described in draft-blumenthal-aes-usm-04. Managers that use the
 #   Reeder (Cisco) extension instead, which net-snmp calls `AES-256C`,
 #   derive a different key and can't talk to these users. `SHA-256` with
@@ -145,9 +153,6 @@
 #   The privacy types that net-snmp on this system supports. Compilation fails
 #   when `defprivtype` or a user's `privtype` in `v3_users_hash` is not in
 #   this list, because snmpd would skip that user.
-#
-#   Set in module data: net-snmp on EL9 and later has no `DES`, so only EL8
-#   lists it.
 # @param defsecuritymodel
 #   currently simp_snmpd only supports the usm security model.
 # @param defsecuritylevel
@@ -158,9 +163,9 @@
 # snmpd.conf system info parameters
 # If the system parameters are set in the snmpd.conf files net-snmp
 # sets them as not writeable and they can not be changed by an 'set' call from
-# an snmpd client or manager.  If you want to set them this way the
-# change simp_snmpd::system_info to false.
-# @param system_info Deprecated (puppet-snmp does not allow you to not set these).
+# an snmpd client or manager.
+# @param system_info
+#   Deprecated. This parameter has no effect.
 # @param location
 #   sets sysLocation in snmp
 # @param sysname
@@ -172,8 +177,8 @@
 #
 # SIMP parameters used
 # @param fips
-#   If FIPS should be enabled or not.  FIPS mode does not allow MD5 or DES
-#   macs/ciphers.
+#   Deprecated and has no effect. It only rejected `MD5` and `DES` in FIPS mode,
+#   and this module no longer accepts either one.
 # @param firewall
 #   Whether include modules that will use agentaddress array to open ports in
 #   iptables.
@@ -184,7 +189,7 @@
 #   If these variables are set then rules will be added to rsyslog to log
 #   snmp messages to /var/log/snmpd.log and set up log rotation.
 class simp_snmpd (
-  Hash                           $v3_users_hash, # See module data
+  Hash[String[1], Optional[Simp_snmpd::V3user]] $v3_users_hash, # See module data
   Hash                           $view_hash,     # See module data
   Hash                           $group_hash,    # See module data
   Hash                           $access_hash,   # See module data
@@ -210,17 +215,18 @@ class simp_snmpd (
   String                         $service_config_dir_owner  = 'root',
   String                         $service_config_dir_group  = 'root',
   Boolean                        $include_userdir           = false,
+  Boolean                        $purge_simp_snmpd_dir      = false,
   StdLib::AbsolutePath           $logfile                   = '/var/log/snmpd.log',
-  Enum['SHA','SHA-256','MD5']    $defauthtype               = 'SHA',
-  Enum['AES','AES-256','DES']    $defprivtype               = 'AES',
-  Array[Enum['AES','AES-256','DES'], 1] $supported_privtypes,
+  Simp_snmpd::Authtype           $defauthtype               = 'SHA',
+  Simp_snmpd::Privtype           $defprivtype               = 'AES',
+  Array[Simp_snmpd::Privtype, 1] $supported_privtypes,       # See module data
   Simp_snmpd::Secmodel           $defsecuritymodel          = 'usm',
   Simp_snmpd::Seclevel           $defsecuritylevel          = 'authPriv',
   Simp_snmpd::Vacmlevel          $defvacmlevel               = 'priv',
   Integer                        $maxgetbulkrepeats         = 100,
   Enum['yes','no']               $leave_pidfile             = 'no',
   Integer                        $maxgetbulkresponses       = 100,
-  Boolean                        $system_info               = true,
+  Optional[Boolean]              $system_info               = undef,
   String                         $location                  = 'Unknown',
   String                         $contact                   = "root@${facts['networking']['fqdn']}",
   Integer                        $services                  = 72,
@@ -240,10 +246,18 @@ class simp_snmpd (
   Boolean                        $firewall                  = simplib::lookup('simp_options::firewall', { 'default_value' => false }),
   Boolean                        $syslog                    = simplib::lookup('simp_options::syslog', { 'default_value' => false }),
   Boolean                        $logrotate                 = simplib::lookup('simp_options::logrotate', { 'default_value' => false }),
-  Boolean                        $fips                      = simplib::lookup('simp_options::fips', { 'default_value' => false }),
+  Optional[Boolean]              $fips                      = undef,
   Simplib::Netlist               $trusted_nets              = simplib::lookup('simp_options::trusted_nets', { 'default_value' => ['127.0.0.1'] }),
   String                         $package_ensure            = simplib::lookup('simp_options::package_ensure', { 'default_value' => 'installed' }),
 ) {
+  if $fips =~ NotUndef {
+    deprecation('simp_snmpd::fips', 'simp_snmpd::fips is deprecated and has no effect: simp_snmpd no longer accepts MD5 or DES. Remove it from Hiera.', false)
+  }
+
+  if $system_info =~ NotUndef {
+    deprecation('simp_snmpd::system_info', 'simp_snmpd::system_info is deprecated and has no effect. Remove it from Hiera.', false)
+  }
+
   if $simp_snmpd::version == 3 { # lint:ignore:version_comparison $version is an Integer, not a version string
     include simp_snmpd::install
     include simp_snmpd::config
@@ -258,7 +272,7 @@ class simp_snmpd (
     }
   }
   else {
-    $msg = "${module_name}: Snmp Version #{simp_snmpd::version} not supported.  This module is only used for snmp version 3 at this time. Try using the puppet-snmp module directly"
+    $msg = "${module_name}: Snmp Version ${simp_snmpd::version} not supported.  This module is only used for snmp version 3 at this time. Try using the puppet-snmp module directly"
     notify { 'net-snmp version': message => $msg }
   }
 }

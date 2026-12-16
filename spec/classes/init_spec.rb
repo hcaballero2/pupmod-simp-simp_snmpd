@@ -59,16 +59,29 @@ describe 'simp_snmpd' do
           end
           it { is_expected.not_to contain_class('simp_snmpd::install::snmpduser') }
           it { is_expected.not_to contain_class('simp_snmpd::install::client') }
-          it { is_expected.to create_file('/etc/snmp/simp_snmpd.d') }
-          it do
-            is_expected.to create_file('/etc/snmp/snmpd.d').with(ensure: 'absent')
-          end
-          it do
-            is_expected.to create_file('/etc/snmp/snmptrapd.d').with(ensure: 'absent')
-          end
+          it { is_expected.to create_file('/etc/snmp/simp_snmpd.d').with(ensure: 'directory').without(['recurse', 'purge']) }
+          it { is_expected.not_to contain_file('/etc/snmp/snmpd.d') }
+          it { is_expected.not_to contain_file('/etc/snmp/snmptrapd.d') }
+        end
+        context 'with purge_simp_snmpd_dir' do
+          let(:params) { { purge_simp_snmpd_dir: true } }
+
+          it { is_expected.to compile.with_all_deps }
+          it { is_expected.to create_file('/etc/snmp/simp_snmpd.d').with(ensure: 'directory', recurse: true, purge: true) }
+        end
+        context 'with the trap service running' do
+          let(:params) { { trap_service_ensure: 'running' } }
+
+          it { is_expected.to compile.with_all_deps }
+          it { is_expected.to create_file('/etc/snmp/snmptrapd.d').with(ensure: 'directory') }
+          it { is_expected.to contain_class('snmp').with(snmptrapd_config: ['includeDir /etc/snmp/snmptrapd.d']) }
+        end
+        context 'with an unsupported SNMP version' do
+          let(:params) { { version: 2 } }
+
+          it { is_expected.to contain_notify('net-snmp version').with_message(%r{Snmp Version 2 not supported}) }
         end
         context 'config with default params' do
-          it { is_expected.to create_file('/etc/snmp/snmptrapd.d') }
           it { is_expected.to contain_class('simp_snmpd::config::agent') }
           it { is_expected.to create_file('/etc/snmp/simp_snmpd.d/agent.conf') }
           it { is_expected.not_to contain_class('simp_snmpd::config::firewall') }
@@ -104,16 +117,16 @@ describe 'simp_snmpd' do
           it { is_expected.to contain_class('simp_snmpd::config').that_comes_before('Class[simp_snmpd::rsync]') }
           it { is_expected.to contain_file('/etc/mibs_here') }
           it { is_expected.to contain_file('/etc/dlmod_there') }
-          it { is_expected.to contain_file('/etc/snmp/simp_snmpd.d/dlmod.conf') }
-        end
-        context 'simp_snmp class with set_system_info false' do
-          let(:params) do
-            {
-              system_info: false,
-            }
+          it do
+            is_expected.to contain_file('/etc/snmp/simp_snmpd.d/dlmod.conf').with_content(
+              "dlmod mod1 /etc/dlmod_there/dlmod/mod1.so\ndlmod mod2 /etc/dlmod_there/dlmod/mod2.so\n",
+            )
           end
+        end
+        context 'with the deprecated system_info parameter set' do
+          let(:params) { { system_info: false } }
 
-          it { is_expected.not_to contain_class('simp_snmpd::config::system_info') }
+          it { is_expected.to compile.with_all_deps }
         end
         context 'simp_snmp class with simp parameters set to true' do
           let(:params) do
@@ -189,41 +202,66 @@ describe 'simp_snmpd' do
             )
           end
         end
-        context 'with fips on auth type set to MD5' do
+        context 'with a managed user and group that have different names' do
           let(:params) do
             {
-              fips: true,
-              defauthtype: 'MD5',
+              snmpd_gid: 9998,
+              snmpd_uid: 9999,
+              manage_snmpd_user: true,
+              manage_snmpd_group: true,
+              service_config_dir_owner: 'snmpuser',
+              service_config_dir_group: 'snmpgroup',
             }
           end
 
-          it { is_expected.to compile.and_raise_error(%r{Invalid default authentication type}) }
+          it { is_expected.to compile.with_all_deps }
+          it { is_expected.to create_user('snmpuser').with(uid: 9999) }
+          it { is_expected.to create_group('snmpgroup').with(gid: 9998) }
+          it { is_expected.not_to contain_group('snmpuser') }
         end
-        context 'with fips on priv type set to DES' do
-          let(:params) do
-            {
-              fips: true,
-              defauthtype: 'SHA',
-              defprivtype: 'DES'
-            }
-          end
+        context 'with a user set to nothing' do
+          let(:params) { { v3_users_hash: { 'snmp_ro' => :undef, 'snmp_rw' => {} } } }
 
-          it { is_expected.to compile.and_raise_error(%r{Invalid default privacy type}) }
+          it { is_expected.to compile.with_all_deps }
+          it { is_expected.not_to contain_snmp__snmpv3_user('snmp_ro') }
+          it { is_expected.to contain_snmp__snmpv3_user('snmp_rw').with(authtype: 'SHA', privtype: 'AES') }
         end
-        context 'with fips on and MD5 as authtype in user array' do
+        context 'with undef strings and a password that contains undef' do
           let(:params) do
             {
-              fips: true,
               v3_users_hash: {
-                baduser: {
-                  authtype: 'MD5',
-                  authpass: 'Passw0rdPassword',
-                },
+                generated: { 'authpass' => 'undef', 'privpass' => 'UNDEF' },
+                explicit: { 'authpass' => 'my-undef-password', 'privpass' => 'Passw0rdPassword' },
               },
             }
           end
 
-          it { is_expected.to compile.and_raise_error(%r{failed to create user}) }
+          it { is_expected.to compile.with_all_deps }
+          it { is_expected.not_to contain_snmp__snmpv3_user('generated').with_authpass('undef') }
+          it { is_expected.not_to contain_snmp__snmpv3_user('generated').with_privpass('UNDEF') }
+          it { is_expected.to contain_snmp__snmpv3_user('explicit').with_authpass('my-undef-password') }
+        end
+        context 'with Sensitive passwords' do
+          let(:params) do
+            {
+              v3_users_hash: {
+                secretuser: { 'authpass' => sensitive('Passw0rdPassword'), 'privpass' => sensitive('Passw0rdPassword') },
+              },
+            }
+          end
+
+          it { is_expected.to compile.with_all_deps }
+          it { is_expected.to contain_snmp__snmpv3_user('secretuser').with_authpass(sensitive('Passw0rdPassword')) }
+        end
+        {
+          'an unknown key' => [{ 'authpas' => 'Passw0rdPassword' }, %r{unrecognized key 'authpas'}],
+          'a password shorter than 8 characters' => [{ 'authpass' => 'short' }, %r{parameter 'v3_users_hash'.*authpass}],
+        }.each do |description, (settings, error)|
+          context "with #{description} in the user hash" do
+            let(:params) { { v3_users_hash: { baduser: settings } } }
+
+            it { is_expected.to compile.and_raise_error(error) }
+          end
         end
         context 'with SHA-256 and AES-256 as the defaults' do
           let(:params) do
@@ -304,7 +342,6 @@ describe 'simp_snmpd' do
         # `createUser <user> <authtype> "authpass123" AES-256 "privpass456"`.
         {
           'SHA' => ['0x9736aa91737c6d98d34d9bc214f1273fc0ae3b29', '0x445e237b2f3e6884865237ee48f94431dabf8583c99bba67122906bffccc9605'],
-          'MD5' => ['0xfeb3148f9a92d541b72472cce49a36d7', '0x70ca98972b44a8df72cf471d9fdae6444cdc58593ad005a2a7963670816350d0'],
         }.each do |authtype, (authhash, privhash)|
           context "with an existing #{authtype}/AES-256 user in the user hash" do
             let(:facts) do
@@ -336,60 +373,42 @@ describe 'simp_snmpd' do
             it { is_expected.not_to contain_file_line('create-snmpv3-user-aes256user') }
           end
         end
-        context 'with fips on and SHA-256/AES-256' do
-          let(:params) do
-            {
-              fips: true,
-              defauthtype: 'SHA-256',
-              defprivtype: 'AES-256',
-            }
-          end
+        context 'with the deprecated fips parameter set' do
+          let(:params) { { fips: true } }
 
           it { is_expected.to compile.with_all_deps }
         end
         context 'with MD5 as the default auth type' do
           let(:params) { { defauthtype: 'MD5' } }
 
-          it { is_expected.to compile.with_all_deps }
+          it { is_expected.to compile.and_raise_error(%r{parameter 'defauthtype' expects a match for Simp_snmpd::Authtype}) }
         end
         context 'with DES as the default priv type' do
           let(:params) { { defprivtype: 'DES' } }
 
-          if os_facts[:os][:release][:major].to_i >= 9
-            it { is_expected.to compile.and_raise_error(%r{defprivtype.*DES is not supported by net-snmp on this system}) }
-          else
-            it { is_expected.to compile.with_all_deps }
-          end
-        end
-        context 'with DES as privtype in the user hash' do
-          let(:params) do
-            {
-              v3_users_hash: {
-                desuser: {
-                  privtype: 'DES',
-                  authpass: 'Passw0rdPassword',
-                  privpass: 'Passw0rdPassword',
-                },
-              },
-            }
-          end
-
-          if os_facts[:os][:release][:major].to_i >= 9
-            it { is_expected.to compile.and_raise_error(%r{failed to create user desuser.*'DES', which net-snmp does not support on this system}) }
-          else
-            it { is_expected.to compile.with_all_deps }
-            it { is_expected.to contain_snmp__snmpv3_user('desuser').with_privtype('DES') }
-          end
+          it { is_expected.to compile.and_raise_error(%r{parameter 'defprivtype' expects a match for Simp_snmpd::Privtype}) }
         end
         context 'with DES added to supported_privtypes' do
-          let(:params) do
-            {
-              defprivtype: 'DES',
-              supported_privtypes: ['AES', 'DES'],
-            }
-          end
+          let(:params) { { supported_privtypes: ['AES', 'DES'] } }
 
-          it { is_expected.to compile.with_all_deps }
+          it { is_expected.to compile.and_raise_error(%r{parameter 'supported_privtypes'.*expects a match for Simp_snmpd::Privtype}) }
+        end
+        { 'authtype' => 'MD5', 'privtype' => 'DES' }.each do |setting, value|
+          context "with #{value} as #{setting} in the user hash" do
+            let(:params) do
+              {
+                v3_users_hash: {
+                  weakuser: {
+                    setting => value,
+                    'authpass' => 'Passw0rdPassword',
+                    'privpass' => 'Passw0rdPassword',
+                  },
+                },
+              }
+            end
+
+            it { is_expected.to compile.and_raise_error(%r{parameter 'v3_users_hash' entry 'weakuser' entry '#{setting}' expects a match for.*Enum.*got '#{value}'}) }
+          end
         end
         context 'with AES-256 removed from supported_privtypes' do
           let(:params) do
@@ -401,16 +420,6 @@ describe 'simp_snmpd' do
           end
 
           it { is_expected.to compile.and_raise_error(%r{defprivtype.*AES-256 is not supported by net-snmp on this system.*Use one of AES}) }
-        end
-        context 'with fips on and DES as the default priv type' do
-          let(:params) do
-            {
-              fips: true,
-              defprivtype: 'DES',
-            }
-          end
-
-          it { is_expected.to compile.and_raise_error(%r{for use in fips mode}) }
         end
       end
     end

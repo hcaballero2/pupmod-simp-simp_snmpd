@@ -8,16 +8,6 @@ class simp_snmpd::install {
     include 'simp_snmpd::install::snmpduser'
   }
 
-  # Check if default types are appropriate for FIPS mode if it is being used.
-  if $simp_snmpd::fips or $facts['fips_enabled'] {
-    if $simp_snmpd::defauthtype == 'MD5' {
-      fail("simp_snmpd:  Invalid default authentication type (simp_snmpd::defauthtype): ${simp_snmpd::defauthtype} for use in fips mode.")
-    }
-    if $simp_snmpd::defprivtype == 'DES' {
-      fail("simp_snmpd:  Invalid default privacy type (simp_snmpd::defprivtype): ${simp_snmpd::defprivtype} for use in fips mode.")
-    }
-  }
-
   unless $simp_snmpd::defprivtype in $simp_snmpd::supported_privtypes {
     fail("simp_snmpd:  Invalid default privacy type (simp_snmpd::defprivtype): ${simp_snmpd::defprivtype} is not supported by net-snmp on this system.  Use one of ${join($simp_snmpd::supported_privtypes, ', ')} (simp_snmpd::supported_privtypes).")
   }
@@ -26,17 +16,28 @@ class simp_snmpd::install {
   # user directory after simp, so they can include files to override, change,
   # and add to what simp creates.
   if $simp_snmpd::include_userdir {
-    $user_dir_ensure = 'directory'
-    $_snmpd_config  = [
+    $_snmpd_config = [
       "includeDir ${simp_snmpd::simp_snmpd_dir}",
       "includeDir ${simp_snmpd::user_snmpd_dir}"
     ]
+
+    file { $simp_snmpd::user_snmpd_dir:
+      ensure  => 'directory',
+      owner   => $simp_snmpd::service_config_dir_owner,
+      group   => $simp_snmpd::service_config_dir_group,
+      mode    => $simp_snmpd::service_config_dir_perms,
+      require => File[$simp_snmpd::snmp_basedir]
+    }
   }
   else {
-    $user_dir_ensure = 'absent'
-    $_snmpd_config  = [
+    $_snmpd_config = [
       "includeDir ${simp_snmpd::simp_snmpd_dir}"
     ]
+  }
+
+  $_purge_options = $simp_snmpd::purge_simp_snmpd_dir ? {
+    true    => { 'recurse' => true, 'purge' => true },
+    default => {},
   }
 
   file { $simp_snmpd::simp_snmpd_dir:
@@ -44,17 +45,8 @@ class simp_snmpd::install {
     owner   => $simp_snmpd::service_config_dir_owner,
     group   => $simp_snmpd::service_config_dir_group,
     mode    => $simp_snmpd::service_config_dir_perms,
-    recurse => 'true',
-    purge   => 'true',
-    require => File[$simp_snmpd::snmp_basedir]
-  }
-
-  file { $simp_snmpd::user_snmpd_dir:
-    ensure  => $user_dir_ensure,
-    owner   => $simp_snmpd::service_config_dir_owner,
-    group   => $simp_snmpd::service_config_dir_group,
-    mode    => $simp_snmpd::service_config_dir_perms,
-    require => File[$simp_snmpd::snmp_basedir]
+    require => File[$simp_snmpd::snmp_basedir],
+    *       => $_purge_options,
   }
 
   if $simp_snmpd::manage_client {
@@ -88,16 +80,15 @@ class simp_snmpd::install {
   # and add an include directive to the trap config file.
   if $simp_snmpd::trap_service_ensure != 'stopped' {
     $_snmptrapd_config = ["includeDir ${simp_snmpd::user_trapd_dir}"]
-    $_user_trapdir_ensure = 'directory'
+
+    file { $simp_snmpd::user_trapd_dir:
+      ensure => 'directory',
+      owner  => $simp_snmpd::service_config_dir_owner,
+      group  => $simp_snmpd::service_config_dir_group,
+      mode   => '0750'
+    }
   } else {
     $_snmptrapd_config = []
-    $_user_trapdir_ensure = 'absent'
-  }
-  file { $simp_snmpd::user_trapd_dir:
-    ensure => $_user_trapdir_ensure,
-    owner  => $simp_snmpd::service_config_dir_owner,
-    group  => $simp_snmpd::service_config_dir_group,
-    mode   => '0750'
   }
 
   # build the usm views, access lists, and groups from the hashes in hiera.

@@ -20,5 +20,21 @@ describe 'simp_snmpd::firewall_list' do
       ]
       is_expected.to run.with_params(args).and_return(retval)
     end
+
+    # Each address is checked alone because the function drops duplicates.
+    {
+      'tls:my.server.com' => ['tcp', 10_161, 'auto'],
+      'tlstcp:my.server.com' => ['tcp', 10_161, 'auto'],
+      'tlstcp:my.server.com:9161' => ['tcp', 9161, 'auto'],
+      'tls:9161' => ['tcp', 9161, 'auto'],
+      'dtls:my.server.com' => ['udp', 10_161, 'auto'],
+      'dtlsudp:my.server.com' => ['udp', 10_161, 'auto'],
+      'dtls:my.server.com:9161' => ['udp', 9161, 'auto'],
+      'dtlsudp6:my.server.com' => ['udp', 10_161, 'ipv6'],
+    }.each do |address, rule|
+      it "opens #{rule[1]}/#{rule[0]} for #{address}" do
+        is_expected.to run.with_params([address]).and_return([rule])
+      end
+    end
   end
 end

@@ -26,8 +26,11 @@ and owning the snmpd files
 
 ### Data types
 
+* [`Simp_snmpd::Authtype`](#Simp_snmpd--Authtype): SNMPv3 authentication types that this module accepts
+* [`Simp_snmpd::Privtype`](#Simp_snmpd--Privtype): SNMPv3 privacy types that this module accepts
 * [`Simp_snmpd::Seclevel`](#Simp_snmpd--Seclevel): The default authentication level for the client to use in snmp.conf
 * [`Simp_snmpd::Secmodel`](#Simp_snmpd--Secmodel): type Simp_snmpd::Secmodel = Enum['usm','v1','v2c','tsm','ksm'] Right now usm is the only type suppoerted by this module. If you want to use a
+* [`Simp_snmpd::V3user`](#Simp_snmpd--V3user): Settings for one user in `simp_snmpd::v3_users_hash`  Every key is optional. A password that is missing, or set to `undef` or `UNDEF`, is gen
 * [`Simp_snmpd::Vacmlevel`](#Simp_snmpd--Vacmlevel): The default type to use in VACM access directives
 
 ## Classes
@@ -46,8 +49,7 @@ if specific settings are not used in the hash.
 snmpd.conf system info parameters
 If the system parameters are set in the snmpd.conf files net-snmp
 sets them as not writeable and they can not be changed by an 'set' call from
-an snmpd client or manager.  If you want to set them this way the
-change simp_snmpd::system_info to false.
+an snmpd client or manager.
 SIMP parameters used
 
 * **See also**
@@ -81,6 +83,7 @@ The following parameters are available in the `simp_snmpd` class:
 * [`logfile`](#-simp_snmpd--logfile)
 * [`service_config`](#-simp_snmpd--service_config)
 * [`simp_snmpd_dir`](#-simp_snmpd--simp_snmpd_dir)
+* [`purge_simp_snmpd_dir`](#-simp_snmpd--purge_simp_snmpd_dir)
 * [`include_userdir`](#-simp_snmpd--include_userdir)
 * [`user_snmpd_dir`](#-simp_snmpd--user_snmpd_dir)
 * [`snmpd_service_ensure`](#-simp_snmpd--snmpd_service_ensure)
@@ -198,10 +201,20 @@ Default value: `"${simp_snmpd::snmp_basedir}/snmpd.conf"`
 
 Data type: `StdLib::AbsolutePath`
 
-Directory of *.conf files which include snmpd directives.  Files in this
-directory are managed by puppet.
+Directory of *.conf files which include snmpd directives.  Puppet manages
+the files that this module creates in it.
 
 Default value: `"${simp_snmpd::snmp_basedir}/simp_snmpd.d"`
+
+##### <a name="-simp_snmpd--purge_simp_snmpd_dir"></a>`purge_simp_snmpd_dir`
+
+Data type: `Boolean`
+
+Delete everything in `simp_snmpd_dir` that Puppet doesn't manage.  This is
+destructive: it also removes files added by an administrator or by an
+earlier run with different settings.
+
+Default value: `false`
 
 ##### <a name="-simp_snmpd--include_userdir"></a>`include_userdir`
 
@@ -209,7 +222,8 @@ Data type: `Boolean`
 
 If set to true the user_snmpd_dir will be created and an include directive for it
 put in the service_config file.  This will allow users to override values in the service config
-file or add values that are not included by the interface.
+file or add values that are not included by the interface.  If set to false, the
+include directive is left out and an existing user_snmpd_dir is left alone.
 
 Default value: `false`
 
@@ -272,6 +286,7 @@ Directory where users can place snmptrap configuration files.
 This profile does not configure snmptrap but buts down a configuration file that tells
 the snmptrap daemon to look in this directory for configuration files.
 This directory is only created if trap_service_ensure is set to running.
+Otherwise an existing directory is left alone.
 
 Default value: `"${simp_snmpd::snmp_basedir}/snmptrapd.d"`
 
@@ -463,9 +478,11 @@ Default value: `'/usr/share/snmp'`
 
 ##### <a name="-simp_snmpd--v3_users_hash"></a>`v3_users_hash`
 
-Data type: `Hash`
+Data type: `Hash[String[1], Optional[Simp_snmpd::V3user]]`
 
-A hash of users to create for USM access. Also see README for details
+A hash of users to create for USM access. Each user name maps to a
+`Simp_snmpd::V3user`, or to nothing (`~`) to leave out a user that a lower
+Hiera layer defines. Also see README for details
 
 Default value: `{ 'snmp_ro' => { 'authtype' => 'SHA', 'privtype' => 'AES' }, 'snmp_rw' => { 'authtype' => 'SHA', 'privtype' => 'AES' } }`
 
@@ -495,7 +512,7 @@ Default value: `{ 'readaccess' => { 'view' => { 'read' => 'systemview' }, 'group
 
 ##### <a name="-simp_snmpd--defauthtype"></a>`defauthtype`
 
-Data type: `Enum['SHA','SHA-256','MD5']`
+Data type: `Simp_snmpd::Authtype`
 
 The default authentication type used for clients, and for any user in
 `v3_users_hash` that does not set `authtype`.
@@ -504,12 +521,12 @@ Default value: `'SHA'`
 
 ##### <a name="-simp_snmpd--defprivtype"></a>`defprivtype`
 
-Data type: `Enum['AES','AES-256','DES']`
+Data type: `Simp_snmpd::Privtype`
 
 The default privacy type used for encrypting communication when using usm,
 and for any user in `v3_users_hash` that does not set `privtype`.
 
-With `SHA` or `MD5` authentication, net-snmp extends the `AES-256` key
+With `SHA` authentication, net-snmp extends the `AES-256` key
 as described in draft-blumenthal-aes-usm-04. Managers that use the
 Reeder (Cisco) extension instead, which net-snmp calls `AES-256C`,
 derive a different key and can't talk to these users. `SHA-256` with
@@ -523,14 +540,11 @@ Default value: `'AES'`
 
 ##### <a name="-simp_snmpd--supported_privtypes"></a>`supported_privtypes`
 
-Data type: `Array[Enum['AES','AES-256','DES'], 1]`
+Data type: `Array[Simp_snmpd::Privtype, 1]`
 
 The privacy types that net-snmp on this system supports. Compilation fails
 when `defprivtype` or a user's `privtype` in `v3_users_hash` is not in
 this list, because snmpd would skip that user.
-
-Set in module data: net-snmp on EL9 and later has no `DES`, so only EL8
-lists it.
 
 Default value: `['AES', 'AES-256']`
 
@@ -560,11 +574,11 @@ Default value: `'priv'`
 
 ##### <a name="-simp_snmpd--system_info"></a>`system_info`
 
-Data type: `Boolean`
+Data type: `Optional[Boolean]`
 
-Deprecated (puppet-snmp does not allow you to not set these).
+Deprecated. This parameter has no effect.
 
-Default value: `true`
+Default value: `undef`
 
 ##### <a name="-simp_snmpd--location"></a>`location`
 
@@ -600,12 +614,12 @@ Default value: `72`
 
 ##### <a name="-simp_snmpd--fips"></a>`fips`
 
-Data type: `Boolean`
+Data type: `Optional[Boolean]`
 
-If FIPS should be enabled or not.  FIPS mode does not allow MD5 or DES
-macs/ciphers.
+Deprecated and has no effect. It only rejected `MD5` and `DES` in FIPS mode,
+and this module no longer accepts either one.
 
-Default value: `simplib::lookup('simp_options::fips', { 'default_value' => false })`
+Default value: `undef`
 
 ##### <a name="-simp_snmpd--firewall"></a>`firewall`
 
@@ -808,6 +822,18 @@ The list of views to create.
 
 ## Data types
 
+### <a name="Simp_snmpd--Authtype"></a>`Simp_snmpd::Authtype`
+
+SNMPv3 authentication types that this module accepts
+
+Alias of `Enum['SHA', 'SHA-256']`
+
+### <a name="Simp_snmpd--Privtype"></a>`Simp_snmpd::Privtype`
+
+SNMPv3 privacy types that this module accepts
+
+Alias of `Enum['AES', 'AES-256']`
+
 ### <a name="Simp_snmpd--Seclevel"></a>`Simp_snmpd::Seclevel`
 
 The default authentication level for the client to use in snmp.conf
@@ -821,6 +847,25 @@ Right now usm is the only type suppoerted by this module.
 If you want to use another type, use the puppet/snmp module directly
 
 Alias of `Enum['usm']`
+
+### <a name="Simp_snmpd--V3user"></a>`Simp_snmpd::V3user`
+
+Settings for one user in `simp_snmpd::v3_users_hash`
+
+Every key is optional. A password that is missing, or set to `undef` or
+`UNDEF`, is generated with `simplib::passgen`. net-snmp requires passwords of
+at least 8 characters.
+
+Alias of
+
+```puppet
+Struct[{
+  Optional['authpass'] => Optional[Variant[Enum['undef','UNDEF'], String[8], Sensitive[String[8]]]],
+  Optional['privpass'] => Optional[Variant[Enum['undef','UNDEF'], String[8], Sensitive[String[8]]]],
+  Optional['authtype'] => Optional[Simp_snmpd::Authtype],
+  Optional['privtype'] => Optional[Simp_snmpd::Privtype],
+}]
+```
 
 ### <a name="Simp_snmpd--Vacmlevel"></a>`Simp_snmpd::Vacmlevel`
 
