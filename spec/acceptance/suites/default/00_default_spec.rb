@@ -427,7 +427,7 @@ describe 'simp_snmpd class' do
             secname:
               - bar
         simp_snmpd::access_hash:
-          systemwrite:
+          readaccess:
             ensure: absent
           bar:
             view:
@@ -462,7 +462,7 @@ describe 'simp_snmpd class' do
 
     it 'removes the files of the entries set to absent and writes the new ones' do
       hosts.each do |node|
-        ['group_readonly_group', 'access_systemwrite'].each { |file| on(node, "test ! -e #{dropin_dir}/#{file}.conf") }
+        ['group_readonly_group', 'access_readaccess'].each { |file| on(node, "test ! -e #{dropin_dir}/#{file}.conf") }
         ['group_foo_group', 'group_bar_group', 'access_foo', 'access_bar', 'view_newsystemview'].each do |file|
           on(node, "test -f #{dropin_dir}/#{file}.conf")
         end
