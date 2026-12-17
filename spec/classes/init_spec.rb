@@ -46,6 +46,38 @@ describe 'simp_snmpd' do
         it { is_expected.not_to contain_file('/etc/snmp/simp_snmpd.d') }
       end
 
+      context 'with the file modes set' do
+        let(:params) { { service_config_perms: '0640', service_config_dir_perms: '0755', trap_service_ensure: 'running' } }
+
+        it { is_expected.to contain_file('/etc/snmp/snmpd.conf').with(mode: '0640', require: 'Package[net-snmp]').without_ensure.without_content }
+        it { is_expected.to contain_file('/etc/snmp/snmptrapd.conf').with(mode: '0640', require: 'Package[net-snmp]').without_ensure }
+        it { is_expected.to contain_file('/etc/snmp').with(mode: '0755', require: 'Package[net-snmp]').without_ensure }
+      end
+
+      context 'with only the file mode set' do
+        let(:params) { { service_config_perms: '0640' } }
+
+        it { is_expected.to contain_file('/etc/snmp/snmpd.conf').with_mode('0640') }
+        it { is_expected.not_to contain_file('/etc/snmp/snmptrapd.conf') }
+        it { is_expected.not_to contain_file('/etc/snmp') }
+      end
+
+      context 'with the file modes set and a view' do
+        let(:params) { { service_config_perms: '0640', service_config_dir_perms: '0755', view_hash: { 'v' => { 'included' => ['.1'] } } } }
+
+        it { is_expected.to contain_file('/etc/snmp/simp_snmpd.d').with_mode('0755') }
+        it { is_expected.to contain_file('/etc/snmp/simp_snmpd.d/view_v.conf').with_mode('0640') }
+      end
+
+      context 'with a view and no file modes set' do
+        let(:params) { { view_hash: { 'v' => { 'included' => ['.1'] } } } }
+
+        it { is_expected.to contain_file('/etc/snmp/simp_snmpd.d').with_mode('0750') }
+        it { is_expected.to contain_file('/etc/snmp/simp_snmpd.d/view_v.conf').with_mode('0600') }
+        it { is_expected.not_to contain_file('/etc/snmp/snmpd.conf') }
+        it { is_expected.not_to contain_file('/etc/snmp') }
+      end
+
       context 'with a setting an earlier release wrote to agent.conf' do
         let(:params) { { maxgetbulkrepeats: 50 } }
 

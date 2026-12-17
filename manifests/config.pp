@@ -114,6 +114,32 @@ class simp_snmpd::config {
     }
   }
 
+  # ---- Modes of the files the package ships -------------------------------
+  #
+  # Only the mode, and only when it is set: these files hold the package's
+  # defaults and the administrators' edits, so nothing else about them is
+  # managed here.
+  if $simp_snmpd::service_config_perms =~ NotUndef {
+    file { $simp_snmpd::service_config:
+      mode    => $simp_snmpd::service_config_perms,
+      require => $_package,
+    }
+
+    if $simp_snmpd::trap_service_ensure == 'running' {
+      file { $simp_snmpd::trap_service_config:
+        mode    => $simp_snmpd::service_config_perms,
+        require => $_package,
+      }
+    }
+  }
+
+  if $simp_snmpd::service_config_dir_perms =~ NotUndef {
+    file { $simp_snmpd::snmp_basedir:
+      mode    => $simp_snmpd::service_config_dir_perms,
+      require => $_package,
+    }
+  }
+
   # ---- Views, groups, access and dlmods: one drop-in file each -----------
   $_views = $simp_snmpd::view_hash.filter |$_name, $_settings| { $_settings =~ Hash }.map |$_name, $_settings| {
     $_ensure = pick($_settings['ensure'], 'present')
@@ -208,7 +234,7 @@ class simp_snmpd::config {
       ensure  => 'directory',
       owner   => $simp_snmpd::service_config_dir_owner,
       group   => $simp_snmpd::service_config_dir_group,
-      mode    => $simp_snmpd::service_config_dir_perms,
+      mode    => pick($simp_snmpd::service_config_dir_perms, '0750'),
       require => $_package,
       *       => $_purge_options,
     }
@@ -254,7 +280,7 @@ class simp_snmpd::config {
       ensure  => 'directory',
       owner   => $simp_snmpd::service_config_dir_owner,
       group   => $simp_snmpd::service_config_dir_group,
-      mode    => $simp_snmpd::service_config_dir_perms,
+      mode    => pick($simp_snmpd::service_config_dir_perms, '0750'),
       require => $_package,
     }
 

@@ -34,6 +34,10 @@
   removed, `snmpd` is stopped, the file is edited, and `snmpd` is started again
   if it was running. A change of authentication or privacy type is now detected
   even when the passwords are the same.
+- BREAKING: `service_config_perms` and `service_config_dir_perms` are `undef`
+  by default, so the modes of `snmpd.conf`, `snmptrapd.conf` and `/etc/snmp` are
+  left alone. When set, they change only those modes. The files and directories
+  this module creates use `0600` and `0750` when they are `undef`.
 - Accept `ensure: absent` on a user in `simp_snmpd::v3_users_hash` and on a
   view, group or access rule, to remove it.
 - Add `simp_snmpd::dlmods_entries`, a Hash of module name to its options (the

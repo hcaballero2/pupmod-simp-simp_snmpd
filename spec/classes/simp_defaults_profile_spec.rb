@@ -35,6 +35,10 @@ describe 'simp_snmpd' do
         ['view_systemview', 'view_iso1', 'group_readonly_group', 'group_readwrite_group', 'access_readaccess', 'access_systemwrite'].each do |f|
           it { is_expected.to contain_file("/etc/snmp/simp_snmpd.d/#{f}.conf").with_ensure('file') }
         end
+        it { is_expected.to contain_file('/etc/snmp/snmpd.conf').with_mode('0600').without_ensure.without_content }
+        it { is_expected.not_to contain_file('/etc/snmp/snmptrapd.conf') }
+        it { is_expected.to contain_file('/etc/snmp').with_mode('0750').without_ensure }
+        it { is_expected.to contain_file('/etc/snmp/simp_snmpd.d/view_systemview.conf').with_mode('0600') }
         it { is_expected.to contain_file_line('simp_snmpd create user snmp_ro') }
         it { is_expected.to contain_file_line('simp_snmpd create user snmp_rw') }
       end

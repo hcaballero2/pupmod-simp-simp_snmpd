@@ -37,7 +37,7 @@ define simp_snmpd::config::entry (
       ensure  => 'file',
       owner   => $simp_snmpd::service_config_dir_owner,
       group   => $simp_snmpd::service_config_dir_group,
-      mode    => $simp_snmpd::service_config_perms,
+      mode    => pick($simp_snmpd::service_config_perms, '0600'),
       content => "# Managed by Puppet (simp_snmpd)\n${_content}",
       require => [Package[$simp_snmpd::package_name], File[$simp_snmpd::simp_snmpd_dir]],
     }

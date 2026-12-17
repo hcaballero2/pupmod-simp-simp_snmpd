@@ -125,9 +125,13 @@
 # @param leave_pidfile
 #   Leave the pid file when snmpd exits. `absent` removes the line.
 # @param service_config_perms
-#   permissions on the configuration files
+#   When set, the mode of `snmpd.conf` and, when `trap_service_ensure` is
+#   `running`, of `snmptrapd.conf`. The drop-in files this module writes use it
+#   too, and `0600` when it is not set.
 # @param service_config_dir_perms
-#   permissions on the configuration directories
+#   When set, the mode of `snmp_basedir`. The `simp_snmpd_dir` and
+#   `user_snmpd_dir` directories this module creates use it too, and `0750`
+#   when it is not set.
 # @param service_config_dir_owner
 #   owner of configuration files/dirs
 # @param service_config_dir_group
@@ -282,8 +286,8 @@ class simp_snmpd (
   StdLib::AbsolutePath           $simp_snmpd_dir            = "${simp_snmpd::snmp_basedir}/simp_snmpd.d",
   StdLib::AbsolutePath           $user_snmpd_dir            = "${simp_snmpd::snmp_basedir}/snmpd.d",
   StdLib::AbsolutePath           $user_trapd_dir            = "${simp_snmpd::snmp_basedir}/snmptrapd.d",
-  Stdlib::Filemode               $service_config_perms      = '0600',
-  Stdlib::Filemode               $service_config_dir_perms  = '0750',
+  Optional[Stdlib::Filemode]     $service_config_perms      = undef,
+  Optional[Stdlib::Filemode]     $service_config_dir_perms  = undef,
   String                         $service_config_dir_owner  = 'root',
   String                         $service_config_dir_group  = 'root',
   Boolean                        $include_userdir           = false,

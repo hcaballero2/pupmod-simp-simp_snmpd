@@ -109,6 +109,10 @@ to load the change.
   this module, not by `snmp::snmpv3_user`. When a user needs a change, `snmpd`
   is stopped, the file is edited, and `snmpd` is started again if it was
   running.
+* `simp_snmpd::service_config_perms` and `simp_snmpd::service_config_dir_perms`
+  are `undef` by default and leave the modes of `snmpd.conf`, `snmptrapd.conf`
+  and `/etc/snmp` alone. When set, they change only those modes. The files and
+  directories this module creates use `0600` and `0750` when they are `undef`.
 * `simp_snmpd::dlmods` is deprecated. Use `simp_snmpd::dlmods_entries`, for
   example `{ 'my_module': {} }`.
 

@@ -151,3 +151,17 @@ checks:
     settings:
       parameter: simp_snmpd::purge_simp_snmpd_dir
       value: true
+
+  # 4.1.0 owned snmpd.conf and snmptrapd.conf with these modes, and /etc/snmp
+  # with the directory mode.
+  simp:defaults.simp_snmpd.service_config_perms:
+    type: puppet-class-parameter
+    settings:
+      parameter: simp_snmpd::service_config_perms
+      value: '0600'
+
+  simp:defaults.simp_snmpd.service_config_dir_perms:
+    type: puppet-class-parameter
+    settings:
+      parameter: simp_snmpd::service_config_dir_perms
+      value: '0750'

@@ -430,19 +430,23 @@ Default value: `undef`
 
 ##### <a name="-simp_snmpd--service_config_perms"></a>`service_config_perms`
 
-Data type: `Stdlib::Filemode`
+Data type: `Optional[Stdlib::Filemode]`
 
-permissions on the configuration files
+When set, the mode of `snmpd.conf` and, when `trap_service_ensure` is
+`running`, of `snmptrapd.conf`. The drop-in files this module writes use it
+too, and `0600` when it is not set.
 
-Default value: `'0600'`
+Default value: `undef`
 
 ##### <a name="-simp_snmpd--service_config_dir_perms"></a>`service_config_dir_perms`
 
-Data type: `Stdlib::Filemode`
+Data type: `Optional[Stdlib::Filemode]`
 
-permissions on the configuration directories
+When set, the mode of `snmp_basedir`. The `simp_snmpd_dir` and
+`user_snmpd_dir` directories this module creates use it too, and `0750`
+when it is not set.
 
-Default value: `'0750'`
+Default value: `undef`
 
 ##### <a name="-simp_snmpd--service_config_dir_owner"></a>`service_config_dir_owner`
 

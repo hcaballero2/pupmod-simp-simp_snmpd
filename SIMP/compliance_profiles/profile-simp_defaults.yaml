@@ -30,3 +30,5 @@ profiles:
       simp:defaults.simp_snmpd.access_hash: true
       simp:defaults.simp_snmpd.firewall: true
       simp:defaults.simp_snmpd.purge_simp_snmpd_dir: true
+      simp:defaults.simp_snmpd.service_config_perms: true
+      simp:defaults.simp_snmpd.service_config_dir_perms: true
