@@ -74,6 +74,7 @@ class simp_snmpd::config {
   # ---- The community the package ships ----------------------------------
   if $simp_snmpd::default_community == 'absent' {
     [
+      '^\s*rocommunity6?\s+public(\s|$)',
       '^\s*com2sec\s+notConfigUser\s+default\s+public\s*$',
       '^\s*group\s+notConfigGroup\s+v1\s+notConfigUser\s*$',
       '^\s*group\s+notConfigGroup\s+v2c\s+notConfigUser\s*$',
@@ -158,6 +159,35 @@ class simp_snmpd::config {
   }
 
   $_present = $_entries.filter |$_entry| { $_entry[2] == 'present' }
+
+  # Earlier releases wrote every view, group and access line into snmpd.conf
+  # itself. A line left there still grants what it always did, whether the
+  # entry is changed or removed, so the lines for each managed entry are taken
+  # out. An access line starts with the group, so it is found by the `groups`
+  # the entry names.
+  $_old_views = $simp_snmpd::view_hash.filter |$_name, $_settings| { $_settings =~ Hash }.keys.map |$_name| { ['view', $_name] }
+  $_old_groups = $simp_snmpd::group_hash.filter |$_name, $_settings| { $_settings =~ Hash }.keys.map |$_name| { ['group', $_name] }
+  $_old_access = $simp_snmpd::access_hash.filter |$_name, $_settings| { $_settings =~ Hash }.values.reduce([]) |$_memo, $_settings| {
+    $_groups = $_settings['groups'] ? {
+      Array   => $_settings['groups'],
+      String  => [$_settings['groups']],
+      default => [],
+    }
+    $_memo + $_groups.map |$_group| { ['access', $_group] }
+  }
+
+  $_old_lines = ($_old_views + $_old_groups + $_old_access).unique
+
+  $_old_lines.each |$_old| {
+    file_line { "snmpd.conf old ${_old[0]} ${_old[1]}":
+      ensure            => 'absent',
+      path              => $simp_snmpd::service_config,
+      match             => "^\\s*(?i:${_old[0]})\\s+${regexpescape($_old[1])}\\s",
+      match_for_absence => true,
+      multiple          => true,
+      require           => $_package,
+    }
+  }
 
   # The directory, and the line that includes it, only when something is
   # written to it or the purge is asked for.

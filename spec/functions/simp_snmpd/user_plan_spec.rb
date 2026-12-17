@@ -45,11 +45,11 @@ describe 'simp_snmpd::user_plan' do
       end
 
       it 'removes a user set to absent' do
-        is_expected.to run.with_params('snmp_ro', { 'ensure' => 'absent' }, 'snmp_ro' => current).and_return('action' => 'remove')
+        is_expected.to run.with_params('snmp_ro', { 'ensure' => 'absent' }, 'snmp_ro' => current).and_return('action' => 'remove', 'absent' => true)
       end
 
       it 'does nothing for an absent user snmpd does not have' do
-        is_expected.to run.with_params('snmp_ro', { 'ensure' => 'absent' }, {}).and_return('action' => 'none')
+        is_expected.to run.with_params('snmp_ro', { 'ensure' => 'absent' }, {}).and_return('action' => 'none', 'absent' => true)
       end
 
       it 'rejects a password with a double quote' do

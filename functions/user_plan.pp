@@ -13,8 +13,11 @@
 #   The `snmpv3_user` fact: the users snmpd already has.
 #
 # @return [Hash]
-#   `action` is `create`, `remove` or `none`. For `create` it also holds
-#   `create_line`, the `createUser` line as a Sensitive.
+#   `action` is `create`, `remove` or `none`. `absent` is true for a user
+#   that is to be removed, whether or not snmpd has it yet: a `createUser`
+#   line left in the file would bring it back when snmpd next starts. For
+#   `create` it also holds `create_line`, the `createUser` line as a
+#   Sensitive.
 #
 function simp_snmpd::user_plan (
   Simp_snmpd::Name   $username,
@@ -25,7 +28,7 @@ function simp_snmpd::user_plan (
 
   if pick($settings['ensure'], 'present') == 'absent' {
     $_remove = $_exists ? { true => 'remove', default => 'none' }
-    return({ 'action' => $_remove })
+    return({ 'action' => $_remove, 'absent' => true })
   }
 
   $_authtype = pick($settings['authtype'], $simp_snmpd::defauthtype)

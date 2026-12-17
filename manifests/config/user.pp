@@ -33,6 +33,28 @@ define simp_snmpd::config::user (
     $_removed = []
   }
 
+  # A `createUser` line that snmpd hasn't read yet would create the user at
+  # its next start. Removing the line doesn't need snmpd stopped: a running
+  # snmpd rewrites the whole file when it exits, and drops a `createUser` line
+  # added while it ran.
+  if $plan['absent'] == true {
+    # While snmpd is being stopped for this user's removal, the line goes
+    # inside the same window.
+    $_stopped = $plan['action'] ? {
+      'none'  => {},
+      default => { 'require' => Exec['simp_snmpd stop snmpd'], 'before' => Exec['simp_snmpd start snmpd'] },
+    }
+
+    file_line { "simp_snmpd remove createUser ${title}":
+      ensure            => 'absent',
+      path              => $_file,
+      match             => "^\\s*createUser\\s+${regexpescape($title)}\\s",
+      match_for_absence => true,
+      multiple          => true,
+      *                 => $_stopped,
+    }
+  }
+
   if $plan['action'] == 'create' {
     file_line { "simp_snmpd create user ${title}":
       path    => $_file,

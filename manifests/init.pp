@@ -104,9 +104,11 @@
 # @see man snmpd  in the LISTENING ADDRESSES section for more details.
 # @param default_community
 #   The package's `snmpd.conf` ships a `public` community: a `com2sec` line for
-#   `notConfigUser` and `group` lines that put it in `notConfigGroup`. Set this
-#   to `absent` to remove those three lines. Unset leaves them. (The EL10
-#   package does not ship them, so `absent` changes nothing there.)
+#   `notConfigUser` and `group` lines that put it in `notConfigGroup`. Earlier
+#   releases of this module also wrote `rocommunity public` and
+#   `rocommunity6 public` lines. Set this to `absent` to remove all of them.
+#   Unset leaves them. (The EL10 package does not ship the first three, so
+#   `absent` removes only the `rocommunity` lines there.)
 # @param do_not_log_tcpwrappers
 #   `dontLogTCPWrappersConnects`. This setting disables the log messages for
 #   accepted connections. Denied connections will still be logged. `absent`
@@ -178,13 +180,20 @@
 # @see man snmpd.conf  SNMPv3 with the User-based Security Model (USM) section
 # @param view_hash
 #   Hash of views to create for VACM. Each is written to its own file in
-#   `simp_snmpd_dir`. `ensure => absent` removes the view's file.
+#   `simp_snmpd_dir`. `ensure => absent` removes the view's file. For each
+#   entry, any `view` line of that name in `snmpd.conf`, where earlier releases
+#   wrote them, is removed.
 # @param group_hash
 #   Hash of groups to create for VACM. Each is written to its own file in
-#   `simp_snmpd_dir`. `ensure => absent` removes the group's file.
+#   `simp_snmpd_dir`. `ensure => absent` removes the group's file. For each
+#   entry, any `group` line of that name in `snmpd.conf` is removed.
 # @param access_hash
 #   Hash of access entrys to create for VACM. Each is written to its own file
-#   in `simp_snmpd_dir`. `ensure => absent` removes the entry's file.
+#   in `simp_snmpd_dir`. `ensure => absent` removes the entry's file. An
+#   `access` line starts with the group it applies to, so for each group an
+#   entry names in `groups`, any `access` line for it in `snmpd.conf` is
+#   removed. An entry with `ensure => absent` still needs its `groups` to
+#   remove lines that earlier releases wrote there.
 #
 # snmp.conf access configuration default items.
 # These are also used to set up view and access directives

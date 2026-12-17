@@ -92,8 +92,9 @@ describe 'simp_snmpd' do
       context 'with default_community absent' do
         let(:params) { { default_community: 'absent' } }
 
-        it { is_expected.to have_file_line_resource_count(3) }
+        it { is_expected.to have_file_line_resource_count(4) }
         it { is_expected.to contain_file_line('snmpd.conf default community 0').with_ensure('absent') }
+        it { is_expected.to contain_file_line('snmpd.conf default community 0').with_match('^\\s*rocommunity6?\\s+public(\\s|$)') }
       end
 
       context 'with a view' do
@@ -108,6 +109,43 @@ describe 'simp_snmpd' do
         end
         it { is_expected.to contain_file_line('snmpd.conf includeDir simp_snmpd_dir').with_line('includeDir /etc/snmp/simp_snmpd.d') }
         it { is_expected.to contain_file_line('snmpd.conf includeDir simp_snmpd_dir').without_after }
+      end
+
+      # Earlier releases wrote these lines into snmpd.conf; a line left there
+      # keeps granting access whatever the drop-in files say.
+      context 'with a view, a group and an access entry' do
+        let(:params) do
+          {
+            view_hash: { 'systemview' => { 'included' => ['.1.3.6.1.2.1.1'] }, 'iso1' => { 'ensure' => 'absent' } },
+            group_hash: { 'readonly_group' => { 'secname' => ['snmp_ro'] } },
+            access_hash: { 'readaccess' => { 'groups' => ['readonly_group', 'other_group'], 'view' => { 'read' => 'systemview' } },
+                           'gone' => { 'ensure' => 'absent', 'groups' => 'old_group' } },
+          }
+        end
+
+        it { is_expected.to compile.with_all_deps }
+        it do
+          is_expected.to contain_file_line('snmpd.conf old view systemview').with(
+            ensure: 'absent', match_for_absence: true, multiple: true, match: '^\\s*(?i:view)\\s+systemview\\s',
+          ).that_requires('Package[net-snmp]')
+        end
+        it { is_expected.to contain_file_line('snmpd.conf old view iso1').with_ensure('absent') }
+        it { is_expected.to contain_file_line('snmpd.conf old group readonly_group').with_match('^\\s*(?i:group)\\s+readonly_group\\s') }
+        # An access line starts with the group, not with the entry's name.
+        it { is_expected.to contain_file_line('snmpd.conf old access readonly_group').with_ensure('absent') }
+        it { is_expected.to contain_file_line('snmpd.conf old access other_group').with_ensure('absent') }
+        it { is_expected.to contain_file_line('snmpd.conf old access old_group').with_ensure('absent') }
+        it { is_expected.not_to contain_file_line('snmpd.conf old access readaccess') }
+        it { is_expected.not_to contain_file_line('snmpd.conf old access gone') }
+      end
+
+      context 'with the same group in two access entries' do
+        let(:params) do
+          { access_hash: { 'a' => { 'groups' => ['g'], 'view' => { 'read' => 'v' } }, 'b' => { 'groups' => ['g'], 'view' => { 'read' => 'v' } } } }
+        end
+
+        it { is_expected.to compile.with_all_deps }
+        it { is_expected.to have_file_line_resource_count(2) }
       end
 
       context 'with a view set to absent' do
@@ -143,6 +181,35 @@ describe 'simp_snmpd' do
           )
         end
         it { is_expected.not_to contain_file_line('simp_snmpd remove user snmp_ro') }
+      end
+
+      context 'with a user to remove that snmpd does not have' do
+        let(:params) { { v3_users_hash: { 'old_user' => { 'ensure' => 'absent' } } } }
+
+        it { is_expected.to compile.with_all_deps }
+        it { is_expected.to contain_file('/var/lib/net-snmp/snmpd.conf') }
+        # A `createUser` line left from before would bring the user back.
+        it do
+          is_expected.to contain_file_line('simp_snmpd remove createUser old_user').with(
+            ensure: 'absent', match_for_absence: true, match: '^\\s*createUser\\s+old_user\\s',
+          )
+        end
+        it { is_expected.not_to contain_file_line('simp_snmpd remove user old_user') }
+        # Nothing for snmpd to restart.
+        it { is_expected.not_to contain_exec('simp_snmpd stop snmpd') }
+        it { is_expected.not_to contain_exec('simp_snmpd start snmpd') }
+      end
+
+      context 'with a user to remove that snmpd has' do
+        let(:params) { { v3_users_hash: { 'old_user' => { 'ensure' => 'absent' } } } }
+        let(:facts) do
+          os_facts.merge(snmpv3_user: { 'old_user' => { 'engine' => '0x80001f88', 'authproto' => 'x', 'privproto' => 'y', 'authhash' => 'a', 'privhash' => 'b' } })
+        end
+
+        it { is_expected.to compile.with_all_deps }
+        it { is_expected.to contain_file_line('simp_snmpd remove user old_user').with_ensure('absent') }
+        it { is_expected.to contain_file_line('simp_snmpd remove createUser old_user').that_requires('Exec[simp_snmpd stop snmpd]') }
+        it { is_expected.to contain_file_line('simp_snmpd remove createUser old_user').that_comes_before('Exec[simp_snmpd start snmpd]') }
       end
 
       context 'with v3_users_hash and the service managed' do

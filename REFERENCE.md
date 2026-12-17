@@ -384,9 +384,11 @@ Default value: `undef`
 Data type: `Optional[Enum['absent']]`
 
 The package's `snmpd.conf` ships a `public` community: a `com2sec` line for
-`notConfigUser` and `group` lines that put it in `notConfigGroup`. Set this
-to `absent` to remove those three lines. Unset leaves them. (The EL10
-package does not ship them, so `absent` changes nothing there.)
+`notConfigUser` and `group` lines that put it in `notConfigGroup`. Earlier
+releases of this module also wrote `rocommunity public` and
+`rocommunity6 public` lines. Set this to `absent` to remove all of them.
+Unset leaves them. (The EL10 package does not ship the first three, so
+`absent` removes only the `rocommunity` lines there.)
 
 Default value: `undef`
 
@@ -590,7 +592,9 @@ Default value: `{}`
 Data type: `Hash`
 
 Hash of views to create for VACM. Each is written to its own file in
-`simp_snmpd_dir`. `ensure => absent` removes the view's file.
+`simp_snmpd_dir`. `ensure => absent` removes the view's file. For each
+entry, any `view` line of that name in `snmpd.conf`, where earlier releases
+wrote them, is removed.
 
 Default value: `{}`
 
@@ -599,7 +603,8 @@ Default value: `{}`
 Data type: `Hash`
 
 Hash of groups to create for VACM. Each is written to its own file in
-`simp_snmpd_dir`. `ensure => absent` removes the group's file.
+`simp_snmpd_dir`. `ensure => absent` removes the group's file. For each
+entry, any `group` line of that name in `snmpd.conf` is removed.
 
 Default value: `{}`
 
@@ -608,7 +613,11 @@ Default value: `{}`
 Data type: `Hash`
 
 Hash of access entrys to create for VACM. Each is written to its own file
-in `simp_snmpd_dir`. `ensure => absent` removes the entry's file.
+in `simp_snmpd_dir`. `ensure => absent` removes the entry's file. An
+`access` line starts with the group it applies to, so for each group an
+entry names in `groups`, any `access` line for it in `snmpd.conf` is
+removed. An entry with `ensure => absent` still needs its `groups` to
+remove lines that earlier releases wrote there.
 
 Default value: `{}`
 
@@ -860,6 +869,7 @@ The following parameters are available in the `simp_snmpd::config::setting` defi
 * [`path`](#-simp_snmpd--config--setting--path)
 * [`key`](#-simp_snmpd--config--setting--key)
 * [`value`](#-simp_snmpd--config--setting--value)
+* [`after`](#-simp_snmpd--config--setting--after)
 * [`style`](#-simp_snmpd--config--setting--style)
 
 ##### <a name="-simp_snmpd--config--setting--path"></a>`path`
@@ -880,6 +890,18 @@ Data type: `Variant[Integer, Simp_snmpd::Text]`
 
 The value to write, or `absent` to remove the line.
 
+##### <a name="-simp_snmpd--config--setting--after"></a>`after`
+
+Data type: `Optional[String[1]]`
+
+For the `directive` and `unique` styles: a regex for the line a new line
+is inserted after, when the key has no line yet. A key that already has a
+line is changed where it stands. With no match for this regex, the new
+line goes at the end of the file. Use it to keep a new directive above the
+`includeDir` lines this module adds at the end of `snmpd.conf`.
+
+Default value: `undef`
+
 ##### <a name="-simp_snmpd--config--setting--style"></a>`style`
 
 Data type: `Enum['directive', 'unique', 'entry', 'shell']`
@@ -887,7 +909,9 @@ Data type: `Enum['directive', 'unique', 'entry', 'shell']`
 * `directive`: `key value`. Replaces each line for the same key in place,
   whatever its case, because net-snmp reads directive names
   case-insensitively and, for a single-valued directive, the last one wins.
-* `unique`: like `directive`, but leaves exactly one line. Use it where a
+  Every line for the key is set to this value, so a line further down the
+  file can't override it.
+* `unique`: like `directive`, but never adds a second line. Use it where a
   repeated line is an error: snmpd refuses to start when `agentaddress`
   names the same address twice. Lines for the key with another value are
   removed, and the line is added if it is missing.
@@ -1048,8 +1072,11 @@ snmpd already has (the `snmpv3_user` fact). The comparison covers the
 protocols as well as the key hashes, so changing only the authentication or
 privacy type, with the same passwords, is noticed.
 
-Returns: `Hash` `action` is `create`, `remove` or `none`. For `create` it also holds
-`create_line`, the `createUser` line as a Sensitive.
+Returns: `Hash` `action` is `create`, `remove` or `none`. `absent` is true for a user
+that is to be removed, whether or not snmpd has it yet: a `createUser`
+line left in the file would bring it back when snmpd next starts. For
+`create` it also holds `create_line`, the `createUser` line as a
+Sensitive.
 
 ##### `username`
 

@@ -20,9 +20,15 @@ class simp_snmpd::config::users {
     $_memo + { $_pair[0] => simp_snmpd::user_plan($_pair[0], $_pair[1], $_known) }
   }
 
+  # Users snmpd needs changed, which means it is stopped while they are.
   $_todo = $_plans.filter |$_user, $_plan| { $_plan['action'] != 'none' }
 
-  unless $_todo.empty {
+  # Users that are to be removed also lose any `createUser` line, whether or
+  # not snmpd has the user yet: a line left in the file would bring the user
+  # back at snmpd's next start.
+  $_declare = $_plans.filter |$_user, $_plan| { $_plan['action'] != 'none' or $_plan['absent'] == true }
+
+  unless $_declare.empty {
     file { '/var/lib/net-snmp/snmpd.conf':
       ensure  => 'file',
       owner   => 'root',
@@ -31,6 +37,15 @@ class simp_snmpd::config::users {
       require => Package[$simp_snmpd::package_name],
     }
 
+    $_declare.each |$_user, $_plan| {
+      simp_snmpd::config::user { $_user:
+        plan    => $_plan,
+        require => File['/var/lib/net-snmp/snmpd.conf'],
+      }
+    }
+  }
+
+  unless $_todo.empty {
     exec { 'simp_snmpd stop snmpd':
       command => 'systemctl stop snmpd',
       onlyif  => 'systemctl is-active --quiet snmpd',
@@ -50,13 +65,6 @@ class simp_snmpd::config::users {
       path        => ['/bin', '/usr/bin', '/sbin', '/usr/sbin'],
       refreshonly => true,
       subscribe   => Exec['simp_snmpd stop snmpd'],
-    }
-
-    $_todo.each |$_user, $_plan| {
-      simp_snmpd::config::user { $_user:
-        plan    => $_plan,
-        require => File['/var/lib/net-snmp/snmpd.conf'],
-      }
     }
   }
 }
