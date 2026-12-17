@@ -221,6 +221,25 @@ describe 'simp_snmpd' do
           )
         end
         it { is_expected.not_to contain_file_line('simp_snmpd remove user snmp_ro') }
+
+        # A run that fails between the stop and the start leaves the marker, and
+        # the next run starts snmpd even though it isn't running.
+        it { is_expected.to contain_exec('simp_snmpd stop snmpd').with_command(%r{touch /var/lib/net-snmp/simp_snmpd.restart && systemctl stop snmpd}) }
+        it do
+          is_expected.to contain_exec('simp_snmpd start snmpd').with(
+            onlyif: 'test -e /var/lib/net-snmp/simp_snmpd.restart',
+            refreshonly: nil,
+          ).with_command(%r{systemctl is-active --quiet snmpd \|\| systemctl start snmpd.*rm -f /var/lib/net-snmp/simp_snmpd.restart})
+        end
+        it { is_expected.to contain_exec('simp_snmpd start snmpd').that_requires('Exec[simp_snmpd stop snmpd]') }
+      end
+
+      context 'with a user change and snmpd kept stopped' do
+        let(:params) do
+          { snmpd_service_ensure: 'stopped', v3_users_hash: { 'snmp_ro' => { 'authpass' => 'authpassword', 'privpass' => 'privpassword' } } }
+        end
+
+        it { is_expected.to contain_exec('simp_snmpd start snmpd').with_command('rm -f /var/lib/net-snmp/simp_snmpd.restart') }
       end
 
       context 'with a user to remove that snmpd does not have' do
@@ -235,9 +254,9 @@ describe 'simp_snmpd' do
           )
         end
         it { is_expected.not_to contain_file_line('simp_snmpd remove user old_user') }
-        # Nothing for snmpd to restart.
+        # Nothing to stop, but a marker left by a failed run is still acted on.
         it { is_expected.not_to contain_exec('simp_snmpd stop snmpd') }
-        it { is_expected.not_to contain_exec('simp_snmpd start snmpd') }
+        it { is_expected.to contain_exec('simp_snmpd start snmpd').with_onlyif('test -e /var/lib/net-snmp/simp_snmpd.restart') }
       end
 
       context 'with a user to remove that snmpd has' do

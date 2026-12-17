@@ -6,7 +6,8 @@
 # file for itself.
 #
 # When any user needs a change, snmpd is stopped, the lines are edited, and
-# snmpd is started again if it was running.
+# snmpd is started again if it was running. A marker file records the stop, so
+# a run that fails in between is followed by one that starts snmpd.
 #
 class simp_snmpd::config::users {
   assert_private()
@@ -45,26 +46,37 @@ class simp_snmpd::config::users {
     }
   }
 
+  # Records that this module stopped a running snmpd. It is removed only once
+  # snmpd is running again, so a run that fails between the stop and the
+  # start leaves it, and the next run starts snmpd.
+  $_marker = '/var/lib/net-snmp/simp_snmpd.restart'
+  $_path   = ['/bin', '/usr/bin', '/sbin', '/usr/sbin']
+
   unless $_todo.empty {
     exec { 'simp_snmpd stop snmpd':
-      command => 'systemctl stop snmpd',
+      command => "sh -c 'touch ${_marker} && systemctl stop snmpd'",
       onlyif  => 'systemctl is-active --quiet snmpd',
-      path    => ['/bin', '/usr/bin', '/sbin', '/usr/sbin'],
+      path    => $_path,
       require => [Package[$simp_snmpd::package_name], File['/var/lib/net-snmp/snmpd.conf']],
     }
+  }
 
-    # Start snmpd again only if it was stopped above, and only if this module
-    # isn't told to keep it stopped.
-    $_start = $simp_snmpd::snmpd_service_ensure ? {
-      'stopped' => '/bin/true',
-      default   => 'systemctl start snmpd',
-    }
+  # Start snmpd again if this module stopped it, and only if this module isn't
+  # told to keep it stopped. Declared on every run, so that a run that follows
+  # a failed one restores snmpd even when no user needs a change.
+  $_start = $simp_snmpd::snmpd_service_ensure ? {
+    'stopped' => "rm -f ${_marker}",
+    default   => "sh -c '{ systemctl is-active --quiet snmpd || systemctl start snmpd; } && rm -f ${_marker}'",
+  }
 
-    exec { 'simp_snmpd start snmpd':
-      command     => $_start,
-      path        => ['/bin', '/usr/bin', '/sbin', '/usr/sbin'],
-      refreshonly => true,
-      subscribe   => Exec['simp_snmpd stop snmpd'],
-    }
+  exec { 'simp_snmpd start snmpd':
+    command => $_start,
+    onlyif  => "test -e ${_marker}",
+    path    => $_path,
+    require => Package[$simp_snmpd::package_name],
+  }
+
+  unless $_todo.empty {
+    Exec['simp_snmpd stop snmpd'] -> Exec['simp_snmpd start snmpd']
   }
 }
