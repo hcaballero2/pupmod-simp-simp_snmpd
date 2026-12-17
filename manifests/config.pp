@@ -46,16 +46,19 @@ class simp_snmpd::config {
   # simp_snmpd_dir, which is read after snmpd.conf, so a leftover line would
   # override the value written above. Remove only the line of each directive
   # managed here, and leave the file and the other lines alone: an unmanaged
-  # directive keeps the value agent.conf gives it.
+  # directive keeps the value agent.conf gives it. The file only exists on a
+  # node an earlier release configured, and file_line fails on a missing file,
+  # so the edit runs only when the file holds the line.
+  $_agent_conf = "${simp_snmpd::simp_snmpd_dir}/agent.conf"
   $_agent_keys = ['agentuser', 'agentgroup', 'maxGetbulkRepeats', 'maxGetbulkResponses', 'leave_pidfile']
   $_directives.filter |$_key, $_value| { $_key in $_agent_keys }.each |$_key, $_value| {
-    file_line { "agent.conf old ${_key}":
-      ensure            => 'absent',
-      path              => "${simp_snmpd::simp_snmpd_dir}/agent.conf",
-      match             => "^\\s*${regexpescape($_key)}\\s",
-      match_for_absence => true,
-      multiple          => true,
-      require           => $_package,
+    $_agent_line = "^[[:space:]]*${regexpescape($_key)}[[:space:]]"
+
+    exec { "agent.conf old ${_key}":
+      command => "sed -i -E '/${_agent_line}/d' ${_agent_conf}",
+      onlyif  => "grep -qE '${_agent_line}' ${_agent_conf}",
+      path    => ['/bin', '/usr/bin', '/sbin', '/usr/sbin'],
+      require => $_package,
     }
   }
 
