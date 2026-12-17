@@ -249,12 +249,12 @@ describe 'simp_snmpd class' do
       apply_on_all(profile_manifest, catch_changes: true)
     end
 
-    it 'runs and enables snmpd and snmptrapd' do
+    it 'runs and enables snmpd, and leaves snmptrapd stopped and disabled as 4.1.0 did' do
       hosts.each do |node|
-        ['snmpd', 'snmptrapd'].each do |service|
-          on(node, "systemctl is-active #{service}")
-          on(node, "systemctl is-enabled #{service}")
-        end
+        on(node, 'systemctl is-active snmpd')
+        on(node, 'systemctl is-enabled snmpd')
+        on(node, 'systemctl is-active snmptrapd', acceptable_exit_codes: [3])
+        on(node, 'systemctl is-enabled snmptrapd', acceptable_exit_codes: [1])
       end
     end
 
