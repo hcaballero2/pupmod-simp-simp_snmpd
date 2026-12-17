@@ -26,6 +26,14 @@ describe 'simp_snmpd::user_plan' do
         )
       end
 
+      # snmpd drops a single backslash inside the quotes of a createUser line.
+      it 'doubles a backslash in a password' do
+        is_expected.to run.with_params('snmp_ro', settings.merge('authpass' => 'auth\\word12', 'privpass' => 'priv\\\\word12'), {}).and_return(
+          'action' => 'create', 'exists' => false,
+          'create_line' => sensitive('createUser snmp_ro SHA "auth\\\\word12" AES "priv\\\\\\\\word12"')
+        )
+      end
+
       it 'does nothing for a user that already matches' do
         is_expected.to run.with_params('snmp_ro', settings, 'snmp_ro' => current).and_return('action' => 'none')
       end

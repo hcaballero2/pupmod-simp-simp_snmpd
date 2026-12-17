@@ -52,7 +52,8 @@ function simp_snmpd::user_plan (
     default              => $settings['privpass'],
   }
 
-  # The passwords are written between double quotes on one line.
+  # The passwords are written between double quotes on one line (a backslash is
+  # doubled there, below).
   [$_authpass, $_privpass].each |$_pass| {
     if $_pass =~ /["\r\n]/ {
       fail("simp_snmpd:  the passwords for user ${username} can't contain a double quote or a line break.")
@@ -84,10 +85,15 @@ function simp_snmpd::user_plan (
   }
 
   if $_create {
+    # snmpd drops a single backslash inside the quoted password, so it would
+    # hash a different password than the one compared above. `\\` gives one.
+    $_authline = $_authpass.regsubst(/\\/, '\\\\\\\\', 'G')
+    $_privline = $_privpass.regsubst(/\\/, '\\\\\\\\', 'G')
+
     return({
       'action'      => 'create',
       'exists'      => $_exists,
-      'create_line' => Sensitive("createUser ${username} ${_authtype} \"${_authpass}\" ${_privtype} \"${_privpass}\""),
+      'create_line' => Sensitive("createUser ${username} ${_authtype} \"${_authline}\" ${_privtype} \"${_privline}\""),
     })
   }
 
