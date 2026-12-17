@@ -21,8 +21,8 @@
 - BREAKING: Write each view, group and access rule, and each dlmod, to its own
   file in `simp_snmpd::simp_snmpd_dir` (`view_<name>.conf`, `group_<name>.conf`,
   `access_<name>.conf`, `dlmod_<name>.conf`), instead of into `snmpd.conf`. The
-  settings that `agent.conf` held move into `snmpd.conf`, and `agent.conf` is
-  removed when any of them is managed. `dlmod.conf`, which held every dlmod, is
+  settings that `agent.conf` held move into `snmpd.conf`, and the line of each
+  one managed is removed from `agent.conf`. `dlmod.conf`, which held every dlmod, is
   removed when a dlmod is managed. The users, views, groups and access
   rules merge by name across Hiera layers.
 - BREAKING: `simp_snmpd::firewall` is `false` unless set, and no longer follows

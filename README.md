@@ -102,7 +102,8 @@ to load the change.
   merge by name across Hiera layers.
 * The settings that `agent.conf` held (`maxgetbulkrepeats`,
   `maxgetbulkresponses`, `leave_pidfile`, `snmpd_uid` and `snmpd_gid`) are
-  written to `snmpd.conf`, and `agent.conf` is removed when any of them is set.
+  written to `snmpd.conf`, and the line each one had in `agent.conf` is removed
+  when it is set. `agent.conf` itself stays.
   Likewise `dlmod.conf`, which held every dlmod, is removed when a dlmod is set.
 * Users are created, changed and removed in `/var/lib/net-snmp/snmpd.conf` by
   this module, not by `snmp::snmpv3_user`. When a user needs a change, `snmpd`

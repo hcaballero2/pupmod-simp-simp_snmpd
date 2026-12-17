@@ -43,14 +43,19 @@ class simp_snmpd::config {
   }
 
   # Earlier releases wrote these five directives to agent.conf in
-  # simp_snmpd_dir, which is read after snmpd.conf, so a leftover copy would
-  # override the values written above. Remove it once one of them is managed
-  # here. Its other lines are not needed: this module wrote nothing else to it.
+  # simp_snmpd_dir, which is read after snmpd.conf, so a leftover line would
+  # override the value written above. Remove only the line of each directive
+  # managed here, and leave the file and the other lines alone: an unmanaged
+  # directive keeps the value agent.conf gives it.
   $_agent_keys = ['agentuser', 'agentgroup', 'maxGetbulkRepeats', 'maxGetbulkResponses', 'leave_pidfile']
-  unless $_directives.filter |$_key, $_value| { $_key in $_agent_keys }.empty {
-    file { "${simp_snmpd::simp_snmpd_dir}/agent.conf":
-      ensure  => 'absent',
-      require => $_package,
+  $_directives.filter |$_key, $_value| { $_key in $_agent_keys }.each |$_key, $_value| {
+    file_line { "agent.conf old ${_key}":
+      ensure            => 'absent',
+      path              => "${simp_snmpd::simp_snmpd_dir}/agent.conf",
+      match             => "^\\s*${regexpescape($_key)}\\s",
+      match_for_absence => true,
+      multiple          => true,
+      require           => $_package,
     }
   }
 

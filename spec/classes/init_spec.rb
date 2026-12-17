@@ -50,12 +50,20 @@ describe 'simp_snmpd' do
         let(:params) { { maxgetbulkrepeats: 50 } }
 
         it { is_expected.to contain_file_line('snmpd.conf maxGetbulkRepeats').with_line('maxGetbulkRepeats 50') }
-        it { is_expected.to contain_file('/etc/snmp/simp_snmpd.d/agent.conf').with_ensure('absent') }
+        it do
+          is_expected.to contain_file_line('agent.conf old maxGetbulkRepeats').with(
+            ensure: 'absent', path: '/etc/snmp/simp_snmpd.d/agent.conf', match: '^\\s*maxGetbulkRepeats\\s',
+            match_for_absence: true, multiple: true, require: 'Package[net-snmp]'
+          )
+        end
+        it { is_expected.not_to contain_file('/etc/snmp/simp_snmpd.d/agent.conf') }
+        it { is_expected.to have_file_line_resource_count(2) }
       end
 
       context 'with a setting an earlier release did not write to agent.conf' do
         let(:params) { { location: 'Rack 7' } }
 
+        it { is_expected.not_to contain_file_line('agent.conf old maxGetbulkRepeats') }
         it { is_expected.not_to contain_file('/etc/snmp/simp_snmpd.d/agent.conf') }
       end
 
