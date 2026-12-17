@@ -235,6 +235,7 @@ describe 'simp_snmpd class' do
         simp_snmpd::group_hash:
           readonly_group:
             secname:
+              - snmp_ro
               - sha_aes256
               - sha256_aes256
       EOH
