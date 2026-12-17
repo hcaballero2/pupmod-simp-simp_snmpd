@@ -109,6 +109,12 @@ to load the change.
   this module, not by `snmp::snmpv3_user`. When a user needs a change, `snmpd`
   is stopped, the file is edited, and `snmpd` is started again if it was
   running.
+* A view, group or access rule set to `ensure: absent`, and
+  `simp_snmpd::default_community: absent`, also remove the lines an earlier
+  release wrote for them to `snmpd.conf` (`view`, `group`, `access` and
+  `rocommunity public`). A user set to `ensure: absent` also loses its pending
+  `createUser` line in `/var/lib/net-snmp/snmpd.conf`, whether or not `snmpd`
+  has created it yet.
 * `simp_snmpd::service_config_perms` and `simp_snmpd::service_config_dir_perms`
   are `undef` by default and leave the modes of `snmpd.conf`, `snmptrapd.conf`
   and `/etc/snmp` alone. When set, they change only those modes. The files and

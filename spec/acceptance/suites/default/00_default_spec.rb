@@ -177,11 +177,29 @@ describe 'simp_snmpd class' do
     end
   end
 
+  context 'with only the snmpd.conf mode enforced, then unset' do
+    it 'sets the mode of snmpd.conf and nothing else about it' do
+      hiera_on_all("---\nsimp_snmpd::service_config_perms: '0640'\n", hiera_yaml)
+      apply_on_all(bare_manifest, catch_failures: true)
+      apply_on_all(bare_manifest, catch_changes: true)
+      hosts.each do |node|
+        expect(on(node, "stat -c %a #{conf}").stdout.strip).to eq('640')
+        on(node, "grep -c '' #{conf}")
+      end
+    end
+
+    it 'keeps the mode when it is no longer set' do
+      hiera_on_all("---\n{}\n", hiera_yaml)
+      apply_on_all(bare_manifest, catch_changes: true)
+      hosts.each { |node| expect(on(node, "stat -c %a #{conf}").stdout.strip).to eq('640') }
+    end
+  end
+
   context 'on a node a 4.1.0 install left files on' do
     it 'sets maxgetbulkrepeats, which 4.1.0 wrote to agent.conf' do
       hosts.each do |node|
         on(node, "mkdir -p #{dropin_dir}")
-        on(node, "printf 'maxGetbulkRepeats 5\\n' > #{dropin_dir}/agent.conf")
+        on(node, "printf 'maxGetbulkRepeats 5\\nmaxGetbulkResponses 6\\n' > #{dropin_dir}/agent.conf")
         on(node, "printf 'dlmod foo /x/foo.so\\n' > #{dropin_dir}/dlmod.conf")
         on(node, "printf 'sysname admin-file\\n' > #{dropin_dir}/admin.conf")
       end
@@ -190,12 +208,69 @@ describe 'simp_snmpd class' do
       apply_on_all(bare_manifest, catch_changes: true)
     end
 
-    it 'moves the setting into snmpd.conf and removes only agent.conf' do
+    it 'moves the setting into snmpd.conf and removes only its line from agent.conf' do
       hosts.each do |node|
         on(node, "grep -Fx 'maxGetbulkRepeats 77' #{conf}")
-        on(node, "test ! -e #{dropin_dir}/agent.conf")
+        on(node, "test -f #{dropin_dir}/agent.conf")
+        on(node, "grep -i '^maxGetbulkRepeats' #{dropin_dir}/agent.conf", acceptable_exit_codes: [1])
+        on(node, "grep -Fx 'maxGetbulkResponses 6' #{dropin_dir}/agent.conf")
         on(node, "test -f #{dropin_dir}/dlmod.conf")
         on(node, "test -f #{dropin_dir}/admin.conf")
+      end
+    end
+  end
+
+  context 'on a node that already has the includeDir lines' do
+    let(:include_line) { "grep -n '^includeDir /etc/snmp/simp_snmpd.d' #{conf} | head -1 | cut -d: -f1" }
+
+    it 'adds a view, which writes the includeDir line' do
+      hiera_on_all("---\nsimp_snmpd::view_hash:\n  v1:\n    included: ['.1.3.6.1.2.1.1']\n", hiera_yaml)
+      apply_on_all(bare_manifest, catch_failures: true)
+      apply_on_all(bare_manifest, catch_changes: true)
+      hosts.each { |node| on(node, "grep -Fx 'includeDir /etc/snmp/simp_snmpd.d' #{conf}") }
+    end
+
+    it 'writes a directive added later above the includeDir line' do
+      hiera_on_all("---\nsimp_snmpd::view_hash:\n  v1:\n    included: ['.1.3.6.1.2.1.1']\nsimp_snmpd::sysname: later-name\n", hiera_yaml)
+      apply_on_all(bare_manifest, catch_failures: true)
+      apply_on_all(bare_manifest, catch_changes: true)
+      hosts.each do |node|
+        directive = on(node, "grep -n '^sysname later-name$' #{conf} | head -1 | cut -d: -f1").stdout.strip.to_i
+        include_at = on(node, include_line).stdout.strip.to_i
+        expect(directive).to be > 0
+        expect(directive).to be < include_at
+      end
+    end
+
+    it 'leaves no other value in force when snmpd.conf holds several lines for it' do
+      hosts.each do |node|
+        on(node, "printf 'syslocation Old\\nsyslocation Older\\n' >> #{conf}")
+      end
+      hiera_on_all("---\nsimp_snmpd::view_hash:\n  v1:\n    included: ['.1.3.6.1.2.1.1']\nsimp_snmpd::location: 'Lab A'\n", hiera_yaml)
+      apply_on_all(bare_manifest, catch_failures: true)
+      apply_on_all(bare_manifest, catch_changes: true)
+      hosts.each do |node|
+        on(node, "grep -Fx 'syslocation Lab A' #{conf}")
+        # No line left for snmpd to read last with another value.
+        on(node, "grep -i '^syslocation' #{conf} | grep -vFx 'syslocation Lab A'", acceptable_exit_codes: [1])
+      end
+    end
+  end
+
+  context 'on a node that still has what 4.1.0 or an earlier run wrote for a user and a view' do
+    it 'removes the stale createUser line and the old view line of entries now set to absent' do
+      hosts.each do |node|
+        on(node, "mkdir -p /var/lib/net-snmp && printf 'createUser ghost SHA \"authpassword\" AES \"privpassword\"\\n' >> /var/lib/net-snmp/snmpd.conf")
+        on(node, "printf 'view oldview included .1.3.6.1.2.1.1\\nrocommunity public\\n' >> #{conf}")
+      end
+      hiera_on_all("---\nsimp_snmpd::v3_users_hash:\n  ghost:\n    ensure: absent\n" \
+                   "simp_snmpd::view_hash:\n  oldview:\n    ensure: absent\nsimp_snmpd::default_community: absent\n", hiera_yaml)
+      apply_on_all(bare_manifest, catch_failures: true)
+      apply_on_all(bare_manifest, catch_changes: true)
+      hosts.each do |node|
+        on(node, 'grep -E "^createUser ghost " /var/lib/net-snmp/snmpd.conf', acceptable_exit_codes: [1])
+        on(node, "grep -E '^view oldview ' #{conf}", acceptable_exit_codes: [1])
+        on(node, "grep -E '^rocommunity6? public' #{conf}", acceptable_exit_codes: [1])
       end
     end
   end
