@@ -59,6 +59,17 @@ describe 'simp_snmpd' do
         it { is_expected.not_to contain_file('/etc/snmp/simp_snmpd.d/agent.conf') }
       end
 
+      context 'with a setting that has no line yet' do
+        let(:params) { { location: 'Rack 7' } }
+
+        it 'is added under the packaged header, above the includeDir lines' do
+          is_expected.to contain_file_line('snmpd.conf syslocation').with(
+            after: '^# System contact information\\s*$',
+            replace_all_matches_not_matching_line: true,
+          )
+        end
+      end
+
       context 'with a setting set to absent' do
         let(:params) { { sysname: 'absent' } }
 
@@ -73,6 +84,8 @@ describe 'simp_snmpd' do
         let(:params) { { agentaddress: ['udp:127.0.0.1:161', 'tcp:161'] } }
 
         it { is_expected.to contain_file_line('snmpd.conf agentaddress').with_line('agentaddress udp:127.0.0.1:161,tcp:161') }
+        it { is_expected.to contain_file_line('snmpd.conf agentaddress').with_after('^# System contact information\\s*$') }
+        it { is_expected.to contain_file_line('snmpd.conf agentaddress').without_replace_all_matches_not_matching_line }
         it { is_expected.to contain_file_line('snmpd.conf agentaddress stale').with_ensure('absent') }
       end
 
@@ -94,6 +107,7 @@ describe 'simp_snmpd' do
           )
         end
         it { is_expected.to contain_file_line('snmpd.conf includeDir simp_snmpd_dir').with_line('includeDir /etc/snmp/simp_snmpd.d') }
+        it { is_expected.to contain_file_line('snmpd.conf includeDir simp_snmpd_dir').without_after }
       end
 
       context 'with a view set to absent' do

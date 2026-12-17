@@ -13,8 +13,13 @@ class simp_snmpd::config {
   # ---- snmpd.conf: single-valued directives, edited in place -------------
   #
   # net-snmp keeps the last value it reads for these, and the includeDir lines
-  # below are added after them, so they win over the packaged lines and the
-  # drop-in files only ever add to them.
+  # below are added at the end of the file. A directive that has no line yet
+  # goes under the packaged "System contact information" header, so it stays
+  # above those includeDir lines and the drop-in files only ever add to it. The
+  # header is in the packaged snmpd.conf of EL8, EL9 and EL10; without it, a new
+  # directive goes at the end of the file.
+  $_after = '^# System contact information\s*$'
+
   $_directives = {
     'syslocation'                => $simp_snmpd::location,
     'syscontact'                 => $simp_snmpd::contact,
@@ -33,6 +38,7 @@ class simp_snmpd::config {
       path  => $simp_snmpd::service_config,
       key   => $_key,
       value => $_value,
+      after => $_after,
     }
   }
 
@@ -61,6 +67,7 @@ class simp_snmpd::config {
       key   => 'agentaddress',
       value => $_agentaddress,
       style => 'unique',
+      after => $_after,
     }
   }
 

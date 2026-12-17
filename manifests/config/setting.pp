@@ -11,11 +11,19 @@
 #   The directive, or the variable name for the `shell` style.
 # @param value
 #   The value to write, or `absent` to remove the line.
+# @param after
+#   For the `directive` and `unique` styles: a regex for the line a new line
+#   is inserted after, when the key has no line yet. A key that already has a
+#   line is changed where it stands. With no match for this regex, the new
+#   line goes at the end of the file. Use it to keep a new directive above the
+#   `includeDir` lines this module adds at the end of `snmpd.conf`.
 # @param style
 #   * `directive`: `key value`. Replaces each line for the same key in place,
 #     whatever its case, because net-snmp reads directive names
 #     case-insensitively and, for a single-valued directive, the last one wins.
-#   * `unique`: like `directive`, but leaves exactly one line. Use it where a
+#     Every line for the key is set to this value, so a line further down the
+#     file can't override it.
+#   * `unique`: like `directive`, but never adds a second line. Use it where a
 #     repeated line is an error: snmpd refuses to start when `agentaddress`
 #     names the same address twice. Lines for the key with another value are
 #     removed, and the line is added if it is missing.
@@ -28,6 +36,7 @@ define simp_snmpd::config::setting (
   String[1]                                       $key,
   Variant[Integer, Simp_snmpd::Text]              $value,
   Enum['directive', 'unique', 'entry', 'shell']   $style = 'directive',
+  Optional[String[1]]                             $after = undef,
 ) {
   assert_private()
 
@@ -44,6 +53,23 @@ define simp_snmpd::config::setting (
   $_line = $style ? {
     'shell' => "${key}=\"${value}\"",
     default => "${key} ${value}",
+  }
+
+  # Only the directives that net-snmp reads in order need a place in the file.
+  # An `entry` goes at the end, and a sysconfig variable has no order.
+  $_after = $style ? {
+    /^(directive|unique)$/ => $after,
+    default                => undef,
+  }
+
+  # file_line counts a line as in sync as soon as the exact line exists, even
+  # when another line for the key holds a different value. For a directive
+  # where the last line wins, that leaves the other value in force, so every
+  # line for the key is set. A `unique` key has its other values removed
+  # below, and an `entry` or `shell` line has no other lines to overrule it.
+  $_replace_all = $style ? {
+    'directive' => true,
+    default     => undef,
   }
 
   if $value == 'absent' {
@@ -71,11 +97,13 @@ define simp_snmpd::config::setting (
     }
 
     file_line { $title:
-      path     => $path,
-      line     => $_line,
-      match    => $_match,
-      multiple => true,
-      require  => Package[$simp_snmpd::package_name],
+      path                                  => $path,
+      line                                  => $_line,
+      match                                 => $_match,
+      multiple                              => true,
+      after                                 => $_after,
+      replace_all_matches_not_matching_line => $_replace_all,
+      require                               => Package[$simp_snmpd::package_name],
     }
   }
 }
