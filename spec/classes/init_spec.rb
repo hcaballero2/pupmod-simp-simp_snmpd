@@ -273,6 +273,32 @@ describe 'simp_snmpd' do
         it { is_expected.to contain_package('net-snmp').with_ensure('absent') }
         it { is_expected.not_to contain_class('simp_snmpd::config') }
       end
+
+      context 'with ensure absent and the services set to run' do
+        let(:params) do
+          { ensure: 'absent', snmpd_service_ensure: 'running', snmpd_service_startatboot: true,
+            trap_service_ensure: 'running' }
+        end
+
+        it { is_expected.to compile.with_all_deps }
+        it { is_expected.to contain_service('snmpd').with(ensure: 'stopped', enable: false).that_comes_before('Package[net-snmp]') }
+        it { is_expected.to contain_service('snmptrapd').with(ensure: 'stopped').that_comes_before('Package[net-snmp]') }
+        it { is_expected.to contain_package('net-snmp').with_ensure('absent') }
+      end
+
+      context 'with ensure absent and only startatboot set' do
+        let(:params) { { ensure: 'absent', snmpd_service_startatboot: true } }
+
+        it { is_expected.to contain_service('snmpd').with(ensure: 'stopped', enable: false) }
+        it { is_expected.not_to contain_service('snmptrapd') }
+      end
+
+      context 'with ensure absent and no service parameter set' do
+        let(:params) { { ensure: 'absent' } }
+
+        it { is_expected.not_to contain_service('snmpd') }
+        it { is_expected.not_to contain_service('snmptrapd') }
+      end
     end
   end
 end

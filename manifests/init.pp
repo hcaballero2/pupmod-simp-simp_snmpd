@@ -17,7 +17,10 @@
 #
 # @param ensure
 #   present (default) will install files and packages
-#   absent  make sure they are not installed.
+#   absent  make sure they are not installed. A service whose
+#   `snmpd_service_ensure`, `snmpd_service_startatboot`,
+#   `trap_service_ensure` or `trap_service_startatboot` is set is stopped and
+#   disabled before the package is removed.
 # @param package_name
 #   The net-snmp package, which is all a bare `include` installs.
 # @param manage_client

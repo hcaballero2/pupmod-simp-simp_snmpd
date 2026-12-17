@@ -171,7 +171,10 @@ The following parameters are available in the `simp_snmpd` class:
 Data type: `Enum['present','absent']`
 
 present (default) will install files and packages
-absent  make sure they are not installed.
+absent  make sure they are not installed. A service whose
+`snmpd_service_ensure`, `snmpd_service_startatboot`,
+`trap_service_ensure` or `trap_service_startatboot` is set is stopped and
+disabled before the package is removed.
 
 Default value: `'present'`
 
