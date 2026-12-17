@@ -408,6 +408,9 @@ describe 'simp_snmpd class' do
         simp_snmpd::v3_users_hash:
           snmp_ro:
             ensure: absent
+          snmp_rw:
+            authpass: 'ANewSecret'
+            privpass: 'KeepItSafe'
           foo:
             authpass: 'KeepItSecret'
             privpass: 'KeepItSafe'
