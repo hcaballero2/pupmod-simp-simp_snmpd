@@ -794,7 +794,8 @@ and which declared snmpd's service, its sysconfig and its main configuration
 file for itself.
 
 When any user needs a change, snmpd is stopped, the lines are edited, and
-snmpd is started again if it was running.
+snmpd is started again if it was running. A marker file records the stop, so
+a run that fails in between is followed by one that starts snmpd.
 
 ### <a name="simp_snmpd--install"></a>`simp_snmpd::install`
 
