@@ -131,6 +131,20 @@ describe 'simp_snmpd' do
         it { is_expected.not_to contain_file_line('simp_snmpd remove user snmp_ro') }
       end
 
+      context 'with v3_users_hash and the service managed' do
+        let(:params) do
+          {
+            snmpd_service_ensure: 'running',
+            v3_users_hash: { 'snmp_ro' => { 'authpass' => 'authpassword', 'privpass' => 'privpassword' } },
+          }
+        end
+
+        # snmpd reads `createUser` lines only when it starts.
+        it { is_expected.to contain_class('simp_snmpd::config::users').that_comes_before('Class[simp_snmpd::service]') }
+        it { is_expected.to contain_file_line('simp_snmpd create user snmp_ro').that_comes_before('Service[snmpd]') }
+        it { is_expected.to contain_exec('simp_snmpd start snmpd').that_comes_before('Service[snmpd]') }
+      end
+
       context 'with ensure absent' do
         let(:params) { { ensure: 'absent', location: 'x' } }
 

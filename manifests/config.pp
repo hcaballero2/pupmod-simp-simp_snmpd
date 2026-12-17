@@ -279,8 +279,10 @@ class simp_snmpd::config {
   }
 
   # ---- SNMPv3 users -------------------------------------------------------
+  # Contained, so the users are written before `simp_snmpd::service` starts
+  # snmpd: snmpd only reads `createUser` lines when it starts.
   unless $simp_snmpd::v3_users_hash.empty {
-    include 'simp_snmpd::config::users'
+    contain 'simp_snmpd::config::users'
   }
 
   if $simp_snmpd::firewall {
