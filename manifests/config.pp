@@ -1,16 +1,293 @@
-# @summary Configure the SNMPD service
+# @summary Edit the net-snmp configuration in place, for each parameter that is set
 #
+# Nothing here is declared for a parameter left at `undef`, and the files are
+# never replaced: only the lines this module manages are added, changed or
+# removed.
+#
+# @api private
 class simp_snmpd::config {
   assert_private()
 
-  # Create agent setting in agent.conf
-  contain simp_snmpd::config::agent
+  $_package = Package[$simp_snmpd::package_name]
+
+  # ---- snmpd.conf: single-valued directives, edited in place -------------
+  #
+  # net-snmp keeps the last value it reads for these, and the includeDir lines
+  # below are added after them, so they win over the packaged lines and the
+  # drop-in files only ever add to them.
+  $_directives = {
+    'syslocation'                => $simp_snmpd::location,
+    'syscontact'                 => $simp_snmpd::contact,
+    'sysservices'                => $simp_snmpd::services,
+    'sysname'                    => $simp_snmpd::sysname,
+    'dontLogTCPWrappersConnects' => $simp_snmpd::do_not_log_tcpwrappers,
+    'maxGetbulkRepeats'          => $simp_snmpd::maxgetbulkrepeats,
+    'maxGetbulkResponses'        => $simp_snmpd::maxgetbulkresponses,
+    'leave_pidfile'              => $simp_snmpd::leave_pidfile,
+    'agentuser'                  => $simp_snmpd::snmpd_uid,
+    'agentgroup'                 => $simp_snmpd::snmpd_gid,
+  }.filter |$_key, $_value| { $_value =~ NotUndef }
+
+  $_directives.each |$_key, $_value| {
+    simp_snmpd::config::setting { "snmpd.conf ${_key}":
+      path  => $simp_snmpd::service_config,
+      key   => $_key,
+      value => $_value,
+    }
+  }
+
+  # Earlier releases wrote these five directives to agent.conf in
+  # simp_snmpd_dir, which is read after snmpd.conf, so a leftover copy would
+  # override the values written above. Remove it once one of them is managed
+  # here. Its other lines are not needed: this module wrote nothing else to it.
+  $_agent_keys = ['agentuser', 'agentgroup', 'maxGetbulkRepeats', 'maxGetbulkResponses', 'leave_pidfile']
+  unless $_directives.filter |$_key, $_value| { $_key in $_agent_keys }.empty {
+    file { "${simp_snmpd::simp_snmpd_dir}/agent.conf":
+      ensure  => 'absent',
+      require => $_package,
+    }
+  }
+
+  # A repeated agentaddress line with the same address stops snmpd from
+  # starting, so keep exactly one, with all the addresses on it.
+  if $simp_snmpd::agentaddress =~ NotUndef {
+    $_agentaddress = $simp_snmpd::agentaddress ? {
+      Array   => join($simp_snmpd::agentaddress, ','),
+      default => $simp_snmpd::agentaddress,
+    }
+
+    simp_snmpd::config::setting { 'snmpd.conf agentaddress':
+      path  => $simp_snmpd::service_config,
+      key   => 'agentaddress',
+      value => $_agentaddress,
+      style => 'unique',
+    }
+  }
+
+  # ---- The community the package ships ----------------------------------
+  if $simp_snmpd::default_community == 'absent' {
+    [
+      '^\s*com2sec\s+notConfigUser\s+default\s+public\s*$',
+      '^\s*group\s+notConfigGroup\s+v1\s+notConfigUser\s*$',
+      '^\s*group\s+notConfigGroup\s+v2c\s+notConfigUser\s*$',
+    ].each |$_index, $_match| {
+      file_line { "snmpd.conf default community ${_index}":
+        ensure            => 'absent',
+        path              => $simp_snmpd::service_config,
+        match             => $_match,
+        match_for_absence => true,
+        multiple          => true,
+        require           => $_package,
+      }
+    }
+  }
+
+  # ---- sysconfig OPTIONS --------------------------------------------------
+  if $simp_snmpd::snmpd_options =~ NotUndef {
+    simp_snmpd::config::setting { 'sysconfig snmpd OPTIONS':
+      path  => '/etc/sysconfig/snmpd',
+      key   => 'OPTIONS',
+      value => $simp_snmpd::snmpd_options,
+      style => 'shell',
+    }
+  }
+
+  if $simp_snmpd::snmptrapd_options =~ NotUndef {
+    simp_snmpd::config::setting { 'sysconfig snmptrapd OPTIONS':
+      path  => '/etc/sysconfig/snmptrapd',
+      key   => 'OPTIONS',
+      value => $simp_snmpd::snmptrapd_options,
+      style => 'shell',
+    }
+  }
+
+  # ---- Views, groups, access and dlmods: one drop-in file each -----------
+  $_views = $simp_snmpd::view_hash.filter |$_name, $_settings| { $_settings =~ Hash }.map |$_name, $_settings| {
+    $_ensure = pick($_settings['ensure'], 'present')
+    $_rest   = $_settings - ['ensure']
+    $_lines  = $_ensure ? {
+      'absent' => [],
+      default  => simp_snmpd::viewlist({ $_name => $_rest }),
+    }
+    [$_name, 'view', $_ensure, $_lines]
+  }
+
+  $_groups = $simp_snmpd::group_hash.filter |$_name, $_settings| { $_settings =~ Hash }.map |$_name, $_settings| {
+    $_ensure = pick($_settings['ensure'], 'present')
+    $_rest   = $_settings - ['ensure']
+    $_lines  = $_ensure ? {
+      'absent' => [],
+      default  => simp_snmpd::grouplist({ $_name => $_rest }, $simp_snmpd::defsecuritymodel),
+    }
+    [$_name, 'group', $_ensure, $_lines]
+  }
+
+  $_accesses = $simp_snmpd::access_hash.filter |$_name, $_settings| { $_settings =~ Hash }.map |$_name, $_settings| {
+    $_ensure = pick($_settings['ensure'], 'present')
+    $_rest   = $_settings - ['ensure']
+    $_lines  = $_ensure ? {
+      'absent' => [],
+      default  => simp_snmpd::accesslist({ $_name => $_rest }, $simp_snmpd::defsecuritymodel, $simp_snmpd::defvacmlevel),
+    }
+    [$_name, 'access', $_ensure, $_lines]
+  }
+
+  $_dlmods = simp_snmpd::entries($simp_snmpd::dlmods_entries, pick($simp_snmpd::dlmods, [])).map |$_name, $_ensure| {
+    [$_name, 'dlmod', $_ensure, ["${_name} ${simp_snmpd::rsync_dlmod_dir}/dlmod/${_name}.so"]]
+  }
+
+  # Earlier releases wrote every dlmod to dlmod.conf in simp_snmpd_dir. A
+  # leftover copy would load the same modules a second time.
+  unless $_dlmods.empty {
+    file { "${simp_snmpd::simp_snmpd_dir}/dlmod.conf":
+      ensure  => 'absent',
+      require => $_package,
+    }
+  }
+
+  # An entry with no lines has nothing to write.
+  $_entries = ($_views + $_groups + $_accesses + $_dlmods).filter |$_entry| {
+    $_entry[2] == 'absent' or !$_entry[3].empty
+  }
+
+  $_present = $_entries.filter |$_entry| { $_entry[2] == 'present' }
+
+  # The directory, and the line that includes it, only when something is
+  # written to it or the purge is asked for.
+  $_use_dir = !$_present.empty or $simp_snmpd::purge_simp_snmpd_dir
+
+  if $_use_dir {
+    $_purge_options = $simp_snmpd::purge_simp_snmpd_dir ? {
+      true    => { 'recurse' => true, 'purge' => true },
+      default => {},
+    }
+
+    file { $simp_snmpd::simp_snmpd_dir:
+      ensure  => 'directory',
+      owner   => $simp_snmpd::service_config_dir_owner,
+      group   => $simp_snmpd::service_config_dir_group,
+      mode    => $simp_snmpd::service_config_dir_perms,
+      require => $_package,
+      *       => $_purge_options,
+    }
+  }
+
+  $_entries.each |$_entry| {
+    simp_snmpd::config::entry { "${_entry[1]} ${_entry[0]}":
+      ensure     => $_entry[2],
+      entry_type => $_entry[1],
+      entry_name => $_entry[0],
+      lines      => $_entry[3],
+    }
+  }
+
+  # ---- includeDir lines ---------------------------------------------------
+  #
+  # net-snmp reads the last value for a single-valued directive, so these go
+  # after the directives above, and the administrators' directory goes after
+  # this module's.
+  $_directive_refs = $_directives.keys.map |$_key| { Simp_snmpd::Config::Setting["snmpd.conf ${_key}"] } + (
+    $simp_snmpd::agentaddress ? {
+      undef   => [],
+      default => [Simp_snmpd::Config::Setting['snmpd.conf agentaddress']],
+    }
+  )
+
+  if $_use_dir {
+    simp_snmpd::config::setting { 'snmpd.conf includeDir simp_snmpd_dir':
+      path    => $simp_snmpd::service_config,
+      key     => 'includeDir',
+      value   => $simp_snmpd::simp_snmpd_dir,
+      style   => 'entry',
+      require => $_directive_refs,
+    }
+    $_after_simp = [Simp_snmpd::Config::Setting['snmpd.conf includeDir simp_snmpd_dir']]
+  }
+  else {
+    $_after_simp = $_directive_refs
+  }
+
+  if $simp_snmpd::include_userdir {
+    file { $simp_snmpd::user_snmpd_dir:
+      ensure  => 'directory',
+      owner   => $simp_snmpd::service_config_dir_owner,
+      group   => $simp_snmpd::service_config_dir_group,
+      mode    => $simp_snmpd::service_config_dir_perms,
+      require => $_package,
+    }
+
+    simp_snmpd::config::setting { 'snmpd.conf includeDir user_snmpd_dir':
+      path    => $simp_snmpd::service_config,
+      key     => 'includeDir',
+      value   => $simp_snmpd::user_snmpd_dir,
+      style   => 'entry',
+      require => $_after_simp + [File[$simp_snmpd::user_snmpd_dir]],
+    }
+  }
+
+  # ---- snmptrapd ----------------------------------------------------------
+  if $simp_snmpd::trap_service_ensure == 'running' {
+    file { $simp_snmpd::user_trapd_dir:
+      ensure  => 'directory',
+      owner   => $simp_snmpd::service_config_dir_owner,
+      group   => $simp_snmpd::service_config_dir_group,
+      mode    => '0750',
+      require => $_package,
+    }
+
+    simp_snmpd::config::setting { 'snmptrapd.conf includeDir user_trapd_dir':
+      path    => $simp_snmpd::trap_service_config,
+      key     => 'includeDir',
+      value   => $simp_snmpd::user_trapd_dir,
+      style   => 'entry',
+      require => File[$simp_snmpd::user_trapd_dir],
+    }
+  }
+
+  # ---- Client defaults ------------------------------------------------------
+  if $simp_snmpd::manage_client {
+    $_client_conf = "${simp_snmpd::snmp_basedir}/snmp.conf"
+
+    package { $simp_snmpd::client_package_name:
+      ensure => 'installed',
+    }
+
+    # The package doesn't ship snmp.conf, and file_line needs the file to exist.
+    file { $_client_conf:
+      ensure  => 'file',
+      replace => false,
+      require => $_package,
+    }
+
+    $_client_settings = {
+      'defVersion'       => $simp_snmpd::version,
+      'defSecurityModel' => $simp_snmpd::defsecuritymodel,
+      'defSecurityLevel' => $simp_snmpd::defsecuritylevel,
+      'defAuthType'      => $simp_snmpd::defauthtype,
+      'defPrivType'      => $simp_snmpd::defprivtype,
+      'mibdirs'          => "/usr/share/snmp/mibs:${simp_snmpd::rsync_mibs_dir}/mibs",
+    }
+
+    $_client_settings.each |$_key, $_value| {
+      simp_snmpd::config::setting { "snmp.conf ${_key}":
+        path    => $_client_conf,
+        key     => $_key,
+        value   => $_value,
+        require => File[$_client_conf],
+      }
+    }
+  }
+
+  # ---- SNMPv3 users -------------------------------------------------------
+  unless $simp_snmpd::v3_users_hash.empty {
+    include 'simp_snmpd::config::users'
+  }
 
   if $simp_snmpd::firewall {
-    include simp_snmpd::config::firewall
+    include 'simp_snmpd::config::firewall'
   }
 
   if $simp_snmpd::syslog {
-    include simp_snmpd::config::logging
+    include 'simp_snmpd::config::logging'
   }
 }
