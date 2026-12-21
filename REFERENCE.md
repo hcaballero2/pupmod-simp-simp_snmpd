@@ -1241,10 +1241,13 @@ Alias of `Pattern[/\A[^\r\n]+\z/]`
 ### <a name="Simp_snmpd--Username"></a>`Simp_snmpd::Username`
 
 The name is written, unquoted, on the `createUser` line that snmpd reads, so
-it can't hold whitespace or a double quote, and a leading `#` would start a
-comment. Any other character is accepted, as it was by earlier releases.
+it has to be a name snmpd reads back as the same string. It can't hold
+whitespace, a double quote or a backslash, can't start with `#` (a comment)
+or `'` (which opens a quoted word that runs to the end of the line), and
+can't be `-e`, which snmpd reads as the engine ID option. Any other
+character is accepted.
 
-Alias of `Pattern[/\A[^\s"#][^\s"]*\z/]`
+Alias of `Pattern[/\A(?!-e\z)[^\s"'#\\][^\s"\\]*\z/]`
 
 ### <a name="Simp_snmpd--V3user"></a>`Simp_snmpd::V3user`
 
