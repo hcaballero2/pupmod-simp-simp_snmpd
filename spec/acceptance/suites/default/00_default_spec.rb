@@ -604,4 +604,24 @@ describe 'simp_snmpd class' do
       end
     end
   end
+
+  # A run that fails between the stop and the start of snmpd leaves the marker,
+  # and the next run must start snmpd even when no user needs a change.
+  context 'on a node where an earlier run stopped snmpd and did not start it again' do
+    let(:marker) { '/var/lib/net-snmp/simp_snmpd.restart' }
+
+    it 'starts snmpd, removes the marker, and is idempotent, with no users set' do
+      hiera_on_all("---\n{}\n", hiera_yaml)
+      hosts.each do |node|
+        on(node, "touch #{marker} && systemctl stop snmpd")
+        on(node, 'systemctl is-active snmpd', acceptable_exit_codes: [3])
+      end
+      apply_on_all(bare_manifest, catch_failures: true)
+      apply_on_all(bare_manifest, catch_changes: true)
+      hosts.each do |node|
+        on(node, 'systemctl is-active snmpd')
+        on(node, "test ! -e #{marker}")
+      end
+    end
+  end
 end

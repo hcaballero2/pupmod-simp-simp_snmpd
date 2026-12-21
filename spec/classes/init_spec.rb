@@ -326,6 +326,32 @@ describe 'simp_snmpd' do
         it { is_expected.to contain_file_line('simp_snmpd remove createUser old_user').that_comes_before('Exec[simp_snmpd start snmpd]') }
       end
 
+      # A run that failed between the stop and the start left the marker, and
+      # the users have been removed from the hash since.
+      context 'with a restart pending and no users' do
+        let(:facts) { os_facts.merge(simp_snmpd_restart_pending: true) }
+
+        it { is_expected.to compile.with_all_deps }
+        it { is_expected.to contain_class('simp_snmpd::config::users') }
+        it { is_expected.to contain_exec('simp_snmpd start snmpd').with_onlyif('test -e /var/lib/net-snmp/simp_snmpd.restart') }
+        it { is_expected.not_to contain_exec('simp_snmpd stop snmpd') }
+        it { is_expected.not_to contain_file('/var/lib/net-snmp/snmpd.conf') }
+      end
+
+      context 'with a restart pending and the service managed' do
+        let(:facts) { os_facts.merge(simp_snmpd_restart_pending: true) }
+        let(:params) { { snmpd_service_ensure: 'running' } }
+
+        it { is_expected.to contain_exec('simp_snmpd start snmpd').that_comes_before('Service[snmpd]') }
+      end
+
+      context 'with no restart pending and no users' do
+        let(:facts) { os_facts.merge(simp_snmpd_restart_pending: false) }
+
+        it { is_expected.not_to contain_class('simp_snmpd::config::users') }
+        it { is_expected.not_to contain_exec('simp_snmpd start snmpd') }
+      end
+
       context 'with v3_users_hash and the service managed' do
         let(:params) do
           {

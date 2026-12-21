@@ -370,7 +370,10 @@ class simp_snmpd::config {
   # ---- SNMPv3 users -------------------------------------------------------
   # Contained, so the users are written before `simp_snmpd::service` starts
   # snmpd: snmpd only reads `createUser` lines when it starts.
-  unless $simp_snmpd::v3_users_hash.empty {
+  #
+  # Also contained when an earlier run stopped snmpd and did not get to start
+  # it, even if `v3_users_hash` is empty by now: the class starts it again.
+  if !$simp_snmpd::v3_users_hash.empty or $facts['simp_snmpd_restart_pending'] == true {
     contain 'simp_snmpd::config::users'
   }
 
