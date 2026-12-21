@@ -178,6 +178,20 @@ class simp_snmpd::config {
     [$_name, 'access', $_ensure, $_lines]
   }
 
+  # An access line in snmpd.conf starts with its group, not with the entry's
+  # name, so the line an earlier release wrote can only be found through the
+  # entry's `groups`. `access_hash` merges by name and not into the entry, so a
+  # site that removes an entry writes `{ ensure => absent }` and the module's
+  # `groups` for it are gone. Stop there instead of leaving that line, which
+  # keeps granting access, in place.
+  $_access_unfindable = $simp_snmpd::access_hash.filter |$_name, $_settings| {
+    $_settings =~ Hash and $_settings['ensure'] == 'absent' and ($_settings['groups'] =~ Undef or $_settings['groups'].empty)
+  }.keys
+
+  unless $_access_unfindable.empty {
+    fail("simp_snmpd::access_hash: ${_access_unfindable.join(', ')} set to ensure => absent without groups. Name the groups the entry applies to, for example { ensure => absent, groups => ['readonly_group'] }, so the access lines for them are removed from snmpd.conf.")
+  }
+
   $_dlmods = simp_snmpd::entries($simp_snmpd::dlmods_entries, pick($simp_snmpd::dlmods, [])).map |$_name, $_ensure| {
     [$_name, 'dlmod', $_ensure, ["${_name} ${simp_snmpd::rsync_dlmod_dir}/dlmod/${_name}.so"]]
   }

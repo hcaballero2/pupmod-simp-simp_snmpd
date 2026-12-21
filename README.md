@@ -99,7 +99,8 @@ to load the change.
 * Each view, group and access rule, and each dlmod, is its own file in
   `simp_snmpd::simp_snmpd_dir`: `view_<name>.conf`, `group_<name>.conf`,
   `access_<name>.conf` and `dlmod_<name>.conf`. Set one to `{ ensure: absent }`
-  to remove it. `view_hash`, `group_hash`, `access_hash` and `v3_users_hash`
+  to remove it; an access rule also names its `groups`, as in
+  `{ ensure: absent, groups: [readonly_group] }`. `view_hash`, `group_hash`, `access_hash` and `v3_users_hash`
   merge by name across Hiera layers.
 * The settings that `agent.conf` held (`maxgetbulkrepeats`,
   `maxgetbulkresponses`, `leave_pidfile`, `snmpd_uid` and `snmpd_gid`) are

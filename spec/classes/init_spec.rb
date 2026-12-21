@@ -189,6 +189,23 @@ describe 'simp_snmpd' do
         it { is_expected.to contain_file_line('snmpd.conf includeDir simp_snmpd_dir').without_after }
       end
 
+      # A site that removes an access entry writes only ensure => absent, since
+      # the hash merges by name. The access line an earlier release wrote
+      # starts with the group, so without groups it would stay.
+      ['gone', 'also_gone'].each do |name|
+        context "with access entry #{name} absent and no groups" do
+          let(:params) { { access_hash: { name => { 'ensure' => 'absent' }, 'kept' => { 'ensure' => 'absent', 'groups' => ['g'] } } } }
+
+          it { is_expected.to compile.and_raise_error(%r{access_hash: #{name} set to ensure => absent without groups}) }
+        end
+      end
+
+      context 'with an access entry absent and an empty groups list' do
+        let(:params) { { access_hash: { 'gone' => { 'ensure' => 'absent', 'groups' => [] } } } }
+
+        it { is_expected.to compile.and_raise_error(%r{access_hash: gone set to ensure => absent}) }
+      end
+
       # Earlier releases wrote these lines into snmpd.conf; a line left there
       # keeps granting access whatever the drop-in files say.
       context 'with a view, a group and an access entry' do

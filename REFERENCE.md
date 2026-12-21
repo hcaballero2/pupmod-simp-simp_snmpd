@@ -626,8 +626,8 @@ Hash of access entrys to create for VACM. Each is written to its own file
 in `simp_snmpd_dir`. `ensure => absent` removes the entry's file. An
 `access` line starts with the group it applies to, so for each group an
 entry names in `groups`, any `access` line for it in `snmpd.conf` is
-removed. An entry with `ensure => absent` still needs its `groups` to
-remove lines that earlier releases wrote there.
+removed. An entry with `ensure => absent` must name its `groups`, so the
+lines for them can be removed.
 
 Default value: `{}`
 
