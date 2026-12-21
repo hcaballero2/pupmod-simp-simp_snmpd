@@ -69,6 +69,23 @@ describe 'simp_snmpd' do
         it { is_expected.to contain_file('/etc/snmp/simp_snmpd.d/view_v.conf').with_mode('0640') }
       end
 
+      # Earlier releases accepted any name that is a single word.
+      ['noc@site', 'a:b', 'x+y', '.hidden', '-dash', "o'brien"].each do |name|
+        context "with the view name #{name}" do
+          let(:params) { { view_hash: { name => { 'included' => ['.1'] } } } }
+
+          it { is_expected.to contain_file("/etc/snmp/simp_snmpd.d/view_#{name}.conf") }
+        end
+      end
+
+      ['two words', 'a/b', 'say"hi', 'a\\b', "'quote", '#comment'].each do |name|
+        context "with the view name #{name}" do
+          let(:params) { { view_hash: { name => { 'included' => ['.1'] } } } }
+
+          it { is_expected.to compile.and_raise_error(%r{Simp_snmpd::Name}) }
+        end
+      end
+
       context 'with a view and no file modes set' do
         let(:params) { { view_hash: { 'v' => { 'included' => ['.1'] } } } }
 

@@ -1201,10 +1201,12 @@ Alias of `Struct[{ Optional['ensure'] => Enum['present', 'absent'] }]`
 
 ### <a name="Simp_snmpd--Name"></a>`Simp_snmpd::Name`
 
-The name is used in a file name under `simp_snmpd_dir`, so it can't hold a
-path separator or whitespace.
+The name is part of a file name under `simp_snmpd_dir` and one word of the
+line written to it, so it can't hold a path separator, whitespace, a double
+quote or a backslash, and can't start with `#` or `'`. Any other character is
+accepted, as it was by earlier releases.
 
-Alias of `Pattern[/\A\w[\w.-]*\z/]`
+Alias of `Pattern[/\A[^\s\/"'#\\][^\s\/"\\]*\z/]`
 
 ### <a name="Simp_snmpd--Options"></a>`Simp_snmpd::Options`
 
