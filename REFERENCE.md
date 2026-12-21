@@ -31,6 +31,7 @@ and owning the snmpd files
 ### Functions
 
 * [`simp_snmpd::accesslist`](#simp_snmpd--accesslist): parse the access hash and return strings that for access entries for  the snmpd.conf file  @see The SIMP user guide HOW TO: Configure SNMPD d
+* [`simp_snmpd::agent_addresses`](#simp_snmpd--agent_addresses): List the addresses in `simp_snmpd::agentaddress`, one per element
 * [`simp_snmpd::entries`](#simp_snmpd--entries): Combine a list's `*_entries` Hash with its deprecated Array parameter
 * [`simp_snmpd::firewall_list`](#simp_snmpd--firewall_list): function to return a list of protocol and ports to open in iptables for snmpd to work.
 * [`simp_snmpd::grouplist`](#simp_snmpd--grouplist): parse the group hash and return strings for group entries for  the snmpd.conf file  @see The SIMP user guide HOW TO: Configure SNMPD describe
@@ -373,11 +374,13 @@ Default value: `undef`
 
 ##### <a name="-simp_snmpd--agentaddress"></a>`agentaddress`
 
-Data type: `Optional[Variant[Array[Pattern[/\A[^\s,]+\z/], 1], Enum['absent']]]`
+Data type: `Optional[Variant[Array[Pattern[/\A[^\s,]+(,[^\s,]+)*\z/]], Enum['absent']]]`
 
 An array of listening addresses for the snmpd to listen on, written as one
-comma-separated `agentaddress` line. `absent` removes the line. When it is
-unset or `absent`, the firewall rules open snmpd's default, `udp:161`.
+comma-separated `agentaddress` line. An element may itself hold several
+addresses separated by commas. `absent` removes the line. An empty array
+writes no line, as `undef` does. When it is unset, empty or `absent`, the
+firewall rules open snmpd's default, `udp:161`.
 This array is also used by the config/firewall.pp to open ports if iptables
 is being used.
 
@@ -986,6 +989,29 @@ The default Security model to use if that entry is not defined in the hash entry
 Data type: `String`
 
 The default Security level to use if that entry is not defined in the hash entry
+
+### <a name="simp_snmpd--agent_addresses"></a>`simp_snmpd::agent_addresses`
+
+Type: Puppet Language
+
+An element may hold several addresses separated by commas, which is how
+snmpd reads the line, and earlier releases passed such an element through
+as it was written.
+
+#### `simp_snmpd::agent_addresses(Optional[Variant[Array[String[1]], Enum['absent']]] $agentaddress)`
+
+An element may hold several addresses separated by commas, which is how
+snmpd reads the line, and earlier releases passed such an element through
+as it was written.
+
+Returns: `Array[String[1]]` Each address on its own. Empty when the parameter is unset, `absent`, or
+an empty Array.
+
+##### `agentaddress`
+
+Data type: `Optional[Variant[Array[String[1]], Enum['absent']]]`
+
+The value of `simp_snmpd::agentaddress`.
 
 ### <a name="simp_snmpd--entries"></a>`simp_snmpd::entries`
 

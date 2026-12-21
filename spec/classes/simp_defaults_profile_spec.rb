@@ -59,6 +59,23 @@ describe 'simp_snmpd' do
         it { is_expected.to contain_class('simp_snmpd::config::firewall') }
       end
 
+      context 'with simp_options::firewall set and an empty agentaddress' do
+        let(:facts) { os_facts.merge(custom_hiera: 'simp_defaults_firewall_empty_agentaddress') }
+
+        it { is_expected.to compile.with_all_deps }
+        it { is_expected.not_to contain_file_line('snmpd.conf agentaddress') }
+        it { is_expected.to contain_iptables__listen__udp('snmp-udp-161-ipv4') }
+      end
+
+      context 'with simp_options::firewall set and an agentaddress element that holds several addresses' do
+        let(:facts) { os_facts.merge(custom_hiera: 'simp_defaults_firewall_comma_agentaddress') }
+
+        it { is_expected.to compile.with_all_deps }
+        it { is_expected.to contain_file_line('snmpd.conf agentaddress').with_line('agentaddress udp:10.0.0.1:161,tcp:10.0.0.1:162') }
+        it { is_expected.to contain_iptables__listen__udp('snmp-udp-161-ipv4') }
+        it { is_expected.to contain_iptables__listen__tcp_stateful('snmp-tcp-162-ipv4') }
+      end
+
       context 'with simp_options::firewall set and an explicit override' do
         let(:facts) { os_facts.merge(custom_hiera: 'simp_defaults_firewall_override') }
 

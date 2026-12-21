@@ -140,6 +140,33 @@ describe 'simp_snmpd' do
         it { is_expected.to contain_file_line('snmpd.conf agentaddress stale').with_ensure('absent') }
       end
 
+      context 'with an agentaddress element that holds several addresses' do
+        let(:params) { { agentaddress: ['udp:127.0.0.1:161,tcp:161', 'udp6:[::1]:161'] } }
+
+        it { is_expected.to contain_file_line('snmpd.conf agentaddress').with_line('agentaddress udp:127.0.0.1:161,tcp:161,udp6:[::1]:161') }
+      end
+
+      context 'with an empty agentaddress' do
+        let(:params) { { agentaddress: [], location: 'Rack 7' } }
+
+        it { is_expected.to compile.with_all_deps }
+        it { is_expected.not_to contain_file_line('snmpd.conf agentaddress') }
+        it { is_expected.not_to contain_file_line('snmpd.conf agentaddress stale') }
+        it { is_expected.to contain_file_line('snmpd.conf syslocation') }
+      end
+
+      context 'with agentaddress absent' do
+        let(:params) { { agentaddress: 'absent' } }
+
+        it { is_expected.to contain_file_line('snmpd.conf agentaddress').with_ensure('absent') }
+      end
+
+      context 'with an agentaddress that has whitespace or an empty address' do
+        let(:params) { { agentaddress: ['udp:161 tcp:161'] } }
+
+        it { is_expected.to compile.and_raise_error(%r{agentaddress}) }
+      end
+
       context 'with default_community absent' do
         let(:params) { { default_community: 'absent' } }
 

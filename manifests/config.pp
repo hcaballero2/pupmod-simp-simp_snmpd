@@ -66,10 +66,14 @@ class simp_snmpd::config {
 
   # A repeated agentaddress line with the same address stops snmpd from
   # starting, so keep exactly one, with all the addresses on it.
-  if $simp_snmpd::agentaddress =~ NotUndef {
+  $_agent_addresses = simp_snmpd::agent_addresses($simp_snmpd::agentaddress)
+
+  $_agent_declared = $simp_snmpd::agentaddress == 'absent' or !$_agent_addresses.empty
+
+  if $_agent_declared {
     $_agentaddress = $simp_snmpd::agentaddress ? {
-      Array   => join($simp_snmpd::agentaddress, ','),
-      default => $simp_snmpd::agentaddress,
+      'absent' => 'absent',
+      default  => join($_agent_addresses, ','),
     }
 
     simp_snmpd::config::setting { 'snmpd.conf agentaddress':
@@ -260,9 +264,9 @@ class simp_snmpd::config {
   # after the directives above, and the administrators' directory goes after
   # this module's.
   $_directive_refs = $_directives.keys.map |$_key| { Simp_snmpd::Config::Setting["snmpd.conf ${_key}"] } + (
-    $simp_snmpd::agentaddress ? {
-      undef   => [],
-      default => [Simp_snmpd::Config::Setting['snmpd.conf agentaddress']],
+    $_agent_declared ? {
+      true    => [Simp_snmpd::Config::Setting['snmpd.conf agentaddress']],
+      default => [],
     }
   )
 

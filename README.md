@@ -94,7 +94,8 @@ to load the change.
 * The `public` community that the `net-snmp` package ships is left alone unless
   you set `simp_snmpd::default_community: absent`.
 * `simp_snmpd::agentaddress` can be `undef`, which leaves the packaged setting
-  alone.
+  alone. An empty array writes no line, as it did before, and an element can
+  hold several addresses separated by commas.
 * Each view, group and access rule, and each dlmod, is its own file in
   `simp_snmpd::simp_snmpd_dir`: `view_<name>.conf`, `group_<name>.conf`,
   `access_<name>.conf` and `dlmod_<name>.conf`. Set one to `{ ensure: absent }`

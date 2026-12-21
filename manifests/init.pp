@@ -100,8 +100,10 @@
 # @see man snmpd for options.
 # @param agentaddress
 #   An array of listening addresses for the snmpd to listen on, written as one
-#   comma-separated `agentaddress` line. `absent` removes the line. When it is
-#   unset or `absent`, the firewall rules open snmpd's default, `udp:161`.
+#   comma-separated `agentaddress` line. An element may itself hold several
+#   addresses separated by commas. `absent` removes the line. An empty array
+#   writes no line, as `undef` does. When it is unset, empty or `absent`, the
+#   firewall rules open snmpd's default, `udp:161`.
 #   This array is also used by the config/firewall.pp to open ports if iptables
 #   is being used.
 # @see man snmpd  in the LISTENING ADDRESSES section for more details.
@@ -277,7 +279,7 @@ class simp_snmpd (
   Boolean                        $manage_client             = false,
   Optional[Simp_snmpd::Options]  $snmpd_options             = undef,
   Optional[Simp_snmpd::Options]  $snmptrapd_options         = undef,
-  Optional[Variant[Array[Pattern[/\A[^\s,]+\z/], 1], Enum['absent']]] $agentaddress = undef,
+  Optional[Variant[Array[Pattern[/\A[^\s,]+(,[^\s,]+)*\z/]], Enum['absent']]] $agentaddress = undef,
   Optional[Enum['absent']]       $default_community         = undef,
   Optional[Enum['yes','no','absent']] $do_not_log_tcpwrappers = undef,
   Optional[Variant[Integer[0], Enum['absent']]] $maxgetbulkrepeats   = undef,
