@@ -130,9 +130,8 @@
 # @param leave_pidfile
 #   Leave the pid file when snmpd exits. `absent` removes the line.
 # @param service_config_perms
-#   When set, the mode of `snmpd.conf` and, when `trap_service_ensure` is
-#   `running`, of `snmptrapd.conf`. The drop-in files this module writes use it
-#   too, and `0600` when it is not set.
+#   When set, the mode of `snmpd.conf` and `snmptrapd.conf`. The drop-in files
+#   this module writes use it too, and `0600` when it is not set.
 # @param service_config_dir_perms
 #   When set, the mode of `snmp_basedir`. The `simp_snmpd_dir` and
 #   `user_snmpd_dir` directories this module creates use it too, and `0750`

@@ -184,6 +184,8 @@ describe 'simp_snmpd class' do
       apply_on_all(bare_manifest, catch_changes: true)
       hosts.each do |node|
         expect(on(node, "stat -c %a #{conf}").stdout.strip).to eq('640')
+        # The trap service is not managed, and the mode still applies.
+        expect(on(node, 'stat -c %a /etc/snmp/snmptrapd.conf').stdout.strip).to eq('640')
         on(node, "grep -c '' #{conf}")
       end
     end
@@ -191,7 +193,10 @@ describe 'simp_snmpd class' do
     it 'keeps the mode when it is no longer set' do
       hiera_on_all("---\n{}\n", hiera_yaml)
       apply_on_all(bare_manifest, catch_changes: true)
-      hosts.each { |node| expect(on(node, "stat -c %a #{conf}").stdout.strip).to eq('640') }
+      hosts.each do |node|
+        expect(on(node, "stat -c %a #{conf}").stdout.strip).to eq('640')
+        expect(on(node, 'stat -c %a /etc/snmp/snmptrapd.conf').stdout.strip).to eq('640')
+      end
     end
   end
 

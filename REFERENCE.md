@@ -439,9 +439,8 @@ Default value: `undef`
 
 Data type: `Optional[Stdlib::Filemode]`
 
-When set, the mode of `snmpd.conf` and, when `trap_service_ensure` is
-`running`, of `snmptrapd.conf`. The drop-in files this module writes use it
-too, and `0600` when it is not set.
+When set, the mode of `snmpd.conf` and `snmptrapd.conf`. The drop-in files
+this module writes use it too, and `0600` when it is not set.
 
 Default value: `undef`
 

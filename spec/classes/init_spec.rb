@@ -47,7 +47,7 @@ describe 'simp_snmpd' do
       end
 
       context 'with the file modes set' do
-        let(:params) { { service_config_perms: '0640', service_config_dir_perms: '0755', trap_service_ensure: 'running' } }
+        let(:params) { { service_config_perms: '0640', service_config_dir_perms: '0755' } }
 
         it { is_expected.to contain_file('/etc/snmp/snmpd.conf').with(mode: '0640', require: 'Package[net-snmp]').without_ensure.without_content }
         it { is_expected.to contain_file('/etc/snmp/snmptrapd.conf').with(mode: '0640', require: 'Package[net-snmp]').without_ensure }
@@ -58,7 +58,7 @@ describe 'simp_snmpd' do
         let(:params) { { service_config_perms: '0640' } }
 
         it { is_expected.to contain_file('/etc/snmp/snmpd.conf').with_mode('0640') }
-        it { is_expected.not_to contain_file('/etc/snmp/snmptrapd.conf') }
+        it { is_expected.to contain_file('/etc/snmp/snmptrapd.conf').with_mode('0640') }
         it { is_expected.not_to contain_file('/etc/snmp') }
       end
 

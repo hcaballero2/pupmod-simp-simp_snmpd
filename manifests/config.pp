@@ -134,11 +134,9 @@ class simp_snmpd::config {
       require => $_package,
     }
 
-    if $simp_snmpd::trap_service_ensure == 'running' {
-      file { $simp_snmpd::trap_service_config:
-        mode    => $simp_snmpd::service_config_perms,
-        require => $_package,
-      }
+    file { $simp_snmpd::trap_service_config:
+      mode    => $simp_snmpd::service_config_perms,
+      require => $_package,
     }
   }
 
