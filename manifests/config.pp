@@ -14,11 +14,13 @@ class simp_snmpd::config {
   #
   # net-snmp keeps the last value it reads for these, and the includeDir lines
   # below are added at the end of the file. A directive that has no line yet
-  # goes under the packaged "System contact information" header, so it stays
-  # above those includeDir lines and the drop-in files only ever add to it. The
-  # header is in the packaged snmpd.conf of EL8, EL9 and EL10; without it, a new
-  # directive goes at the end of the file.
-  $_after = '^# System contact information\s*$'
+  # goes under a comment header, so it stays above those includeDir lines and
+  # the drop-in files only ever add to it. The packaged snmpd.conf of EL8, EL9
+  # and EL10 has "System contact information"; the snmpd.conf the 4.1.0
+  # template wrote has "System Group". Neither file has both, and each has
+  # its header once. Without either, a new directive goes at the end of the
+  # file.
+  $_after = '^# (System contact information|System Group)\s*$'
 
   $_directives = {
     'syslocation'                => $simp_snmpd::location,

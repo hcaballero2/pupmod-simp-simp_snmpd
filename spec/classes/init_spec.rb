@@ -106,9 +106,18 @@ describe 'simp_snmpd' do
 
         it 'is added under the packaged header, above the includeDir lines' do
           is_expected.to contain_file_line('snmpd.conf syslocation').with(
-            after: '^# System contact information\\s*$',
+            after: '^# (System contact information|System Group)\\s*$',
             replace_all_matches_not_matching_line: true,
           )
+        end
+
+        it 'finds the header of the packaged snmpd.conf and of the one the 4.1.0 template wrote, and no other line' do
+          after = catalogue.resource('File_line', 'snmpd.conf syslocation')[:after]
+          anchor = Regexp.new(after)
+          expect(anchor).to match('# System contact information')
+          expect(anchor).to match('# System Group')
+          expect(anchor).not_to match('#   system.sysContact.0 = "Me <me@somewhere.org>"')
+          expect(anchor).not_to match('# SYSTEM INFORMATION')
         end
       end
 
@@ -126,7 +135,7 @@ describe 'simp_snmpd' do
         let(:params) { { agentaddress: ['udp:127.0.0.1:161', 'tcp:161'] } }
 
         it { is_expected.to contain_file_line('snmpd.conf agentaddress').with_line('agentaddress udp:127.0.0.1:161,tcp:161') }
-        it { is_expected.to contain_file_line('snmpd.conf agentaddress').with_after('^# System contact information\\s*$') }
+        it { is_expected.to contain_file_line('snmpd.conf agentaddress').with_after('^# (System contact information|System Group)\\s*$') }
         it { is_expected.to contain_file_line('snmpd.conf agentaddress').without_replace_all_matches_not_matching_line }
         it { is_expected.to contain_file_line('snmpd.conf agentaddress stale').with_ensure('absent') }
       end

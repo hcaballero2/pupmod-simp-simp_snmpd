@@ -242,6 +242,26 @@ describe 'simp_snmpd class' do
       end
     end
 
+    it 'writes a directive added later above the includeDir line when snmpd.conf has the header the 4.1.0 template wrote' do
+      hosts.each do |node|
+        # The packaged snmpd.conf has no "System Group" header and the 4.1.0
+        # one has no "System contact information" header, so swap one for the other.
+        on(node, "sed -i 's/^# System contact information$/# System Group/' #{conf}")
+        on(node, "grep -c '^# System contact information' #{conf}", acceptable_exit_codes: [1])
+        on(node, "grep -Fx '# System Group' #{conf}")
+        on(node, "sed -i '/^maxGetbulkRepeats /d' #{conf}")
+      end
+      hiera_on_all("---\nsimp_snmpd::view_hash:\n  v1:\n    included: ['.1.3.6.1.2.1.1']\nsimp_snmpd::maxgetbulkrepeats: 77\n", hiera_yaml)
+      apply_on_all(bare_manifest, catch_failures: true)
+      apply_on_all(bare_manifest, catch_changes: true)
+      hosts.each do |node|
+        directive = on(node, "grep -n '^maxGetbulkRepeats 77$' #{conf} | head -1 | cut -d: -f1").stdout.strip.to_i
+        include_at = on(node, include_line).stdout.strip.to_i
+        expect(directive).to be > 0
+        expect(directive).to be < include_at
+      end
+    end
+
     it 'leaves no other value in force when snmpd.conf holds several lines for it' do
       hosts.each do |node|
         on(node, "printf 'syslocation Old\\nsyslocation Older\\n' >> #{conf}")
