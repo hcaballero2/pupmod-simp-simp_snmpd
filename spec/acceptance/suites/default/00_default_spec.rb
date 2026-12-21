@@ -529,6 +529,8 @@ describe 'simp_snmpd class' do
         simp_snmpd::access_hash:
           readaccess:
             ensure: absent
+            groups:
+              - readonly_group
           bar:
             view:
               read: iso1
