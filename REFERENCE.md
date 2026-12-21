@@ -48,6 +48,7 @@ and owning the snmpd files
 * [`Simp_snmpd::Seclevel`](#Simp_snmpd--Seclevel): The default authentication level for the client to use in snmp.conf
 * [`Simp_snmpd::Secmodel`](#Simp_snmpd--Secmodel): type Simp_snmpd::Secmodel = Enum['usm','v1','v2c','tsm','ksm'] Right now usm is the only type suppoerted by this module. If you want to use a
 * [`Simp_snmpd::Text`](#Simp_snmpd--Text): The value of one line in a net-snmp configuration file
+* [`Simp_snmpd::Username`](#Simp_snmpd--Username): The name of one SNMPv3 user
 * [`Simp_snmpd::V3user`](#Simp_snmpd--V3user): Settings for one user in `simp_snmpd::v3_users_hash`  Every key is optional. A password that is missing, or set to `undef` or `UNDEF`, is gen
 * [`Simp_snmpd::Vacmlevel`](#Simp_snmpd--Vacmlevel): The default type to use in VACM access directives
 
@@ -1073,7 +1074,7 @@ snmpd already has (the `snmpv3_user` fact). The comparison covers the
 protocols as well as the key hashes, so changing only the authentication or
 privacy type, with the same passwords, is noticed.
 
-#### `simp_snmpd::user_plan(Simp_snmpd::Name $username, Simp_snmpd::V3user $settings, Hash $known)`
+#### `simp_snmpd::user_plan(Simp_snmpd::Username $username, Simp_snmpd::V3user $settings, Hash $known)`
 
 Resolves the user's types and passwords, then compares them with the user
 snmpd already has (the `snmpv3_user` fact). The comparison covers the
@@ -1088,7 +1089,7 @@ Sensitive.
 
 ##### `username`
 
-Data type: `Simp_snmpd::Name`
+Data type: `Simp_snmpd::Username`
 
 The user.
 
@@ -1211,6 +1212,14 @@ Alias of `Enum['usm']`
 One line only: a newline would let a value add configuration directives.
 
 Alias of `Pattern[/\A[^\r\n]+\z/]`
+
+### <a name="Simp_snmpd--Username"></a>`Simp_snmpd::Username`
+
+The name is written, unquoted, on the `createUser` line that snmpd reads, so
+it can't hold whitespace or a double quote, and a leading `#` would start a
+comment. Any other character is accepted, as it was by earlier releases.
+
+Alias of `Pattern[/\A[^\s"#][^\s"]*\z/]`
 
 ### <a name="Simp_snmpd--V3user"></a>`Simp_snmpd::V3user`
 

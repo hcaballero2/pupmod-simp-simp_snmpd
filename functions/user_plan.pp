@@ -20,9 +20,9 @@
 #   Sensitive.
 #
 function simp_snmpd::user_plan (
-  Simp_snmpd::Name   $username,
-  Simp_snmpd::V3user $settings,
-  Hash               $known,
+  Simp_snmpd::Username $username,
+  Simp_snmpd::V3user   $settings,
+  Hash                 $known,
 ) >> Hash {
   $_exists = $username in $known
 

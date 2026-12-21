@@ -19,6 +19,23 @@ describe 'simp_snmpd::user_plan' do
         }
       end
 
+      # Earlier releases took any name, such as one for a monitoring host.
+      ['nagios@mon', 'svc.monitor-1', 'a:b', 'DOMAIN\\user'].each do |name|
+        it "accepts the user name #{name}" do
+          is_expected.to run.with_params(name, settings, {}).and_return(
+            'action' => 'create', 'exists' => false,
+            'create_line' => sensitive("createUser #{name} SHA \"authpassword\" AES \"privpassword\"")
+          )
+        end
+      end
+
+      # The name is written unquoted on the createUser line.
+      ['two words', 'say"hi', '#comment', ''].each do |name|
+        it "rejects the user name #{name.inspect}" do
+          is_expected.to run.with_params(name, settings, {}).and_raise_error(%r{expects})
+        end
+      end
+
       it 'creates a user snmpd does not have' do
         is_expected.to run.with_params('snmp_ro', settings, {}).and_return(
           'action' => 'create', 'exists' => false,
