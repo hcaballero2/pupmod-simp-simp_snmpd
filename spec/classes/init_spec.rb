@@ -111,6 +111,17 @@ describe 'simp_snmpd' do
         it { is_expected.to have_file_line_resource_count(1) }
       end
 
+      # snmpd documents -1 as "unlimited" for the two getbulk limits and
+      # accepts any integer for sysServices; 4.1.0 typed all three as Integer.
+      { maxgetbulkrepeats: 'maxGetbulkRepeats', maxgetbulkresponses: 'maxGetbulkResponses', services: 'sysservices' }.each do |param, directive|
+        context "with #{param} set to -1" do
+          let(:params) { { param => -1 } }
+
+          it { is_expected.to compile.with_all_deps }
+          it { is_expected.to contain_file_line("snmpd.conf #{directive}").with_line("#{directive} -1") }
+        end
+      end
+
       context 'with a setting an earlier release did not write to agent.conf' do
         let(:params) { { location: 'Rack 7' } }
 

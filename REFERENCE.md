@@ -411,7 +411,7 @@ Default value: `undef`
 
 ##### <a name="-simp_snmpd--maxgetbulkrepeats"></a>`maxgetbulkrepeats`
 
-Data type: `Optional[Variant[Integer[0], Enum['absent']]]`
+Data type: `Optional[Variant[Integer, Enum['absent']]]`
 
 Sets the maximum number of responses allowed for a single variable in a
 getbulk request. `absent` removes the line.
@@ -420,7 +420,7 @@ Default value: `undef`
 
 ##### <a name="-simp_snmpd--maxgetbulkresponses"></a>`maxgetbulkresponses`
 
-Data type: `Optional[Variant[Integer[0], Enum['absent']]]`
+Data type: `Optional[Variant[Integer, Enum['absent']]]`
 
 Sets the maximum number of responses allowed for a getbulk request.
 `absent` removes the line.
@@ -727,7 +727,7 @@ Default value: `undef`
 
 ##### <a name="-simp_snmpd--services"></a>`services`
 
-Data type: `Optional[Variant[Integer[0], Enum['absent']]]`
+Data type: `Optional[Variant[Integer, Enum['absent']]]`
 
 sets sysServices in snmp. `absent` removes the line.
 

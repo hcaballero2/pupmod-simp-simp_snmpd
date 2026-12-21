@@ -641,4 +641,19 @@ describe 'simp_snmpd class' do
       end
     end
   end
+
+  # snmpd documents -1 as "unlimited" for the two getbulk limits and accepts any
+  # integer for sysServices; the class types must not be narrower than that.
+  context 'with negative values for settings snmpd accepts them for' do
+    it 'writes them, is idempotent, and snmpd starts with them' do
+      hiera_on_all("---\nsimp_snmpd::maxgetbulkrepeats: -1\nsimp_snmpd::maxgetbulkresponses: -1\nsimp_snmpd::services: -1\n", hiera_yaml)
+      apply_on_all(bare_manifest, catch_failures: true)
+      apply_on_all(bare_manifest, catch_changes: true)
+      hosts.each do |node|
+        ['maxGetbulkRepeats -1', 'maxGetbulkResponses -1', 'sysservices -1'].each { |line| on(node, "grep -Fx '#{line}' #{conf}") }
+        on(node, 'systemctl restart snmpd')
+        on(node, 'systemctl is-active snmpd')
+      end
+    end
+  end
 end
