@@ -155,6 +155,9 @@ describe 'simp_snmpd' do
         it { is_expected.to contain_file_line('snmpd.conf agentaddress').with_after('^# (System contact information|System Group)\\s*$') }
         it { is_expected.to contain_file_line('snmpd.conf agentaddress').without_replace_all_matches_not_matching_line }
         it { is_expected.to contain_file_line('snmpd.conf agentaddress stale').with_ensure('absent') }
+        it { is_expected.to contain_exec('snmpd.conf agentaddress duplicates').with_onlyif(%r{agentaddress}).that_requires('Package[net-snmp]') }
+        it { is_expected.to contain_exec('snmpd.conf agentaddress duplicates').that_comes_before('File_line[snmpd.conf agentaddress]') }
+        it { is_expected.to contain_file_line('snmpd.conf agentaddress stale').that_comes_before('Exec[snmpd.conf agentaddress duplicates]') }
       end
 
       context 'with an agentaddress element that holds several addresses' do
@@ -169,6 +172,7 @@ describe 'simp_snmpd' do
         it { is_expected.to compile.with_all_deps }
         it { is_expected.not_to contain_file_line('snmpd.conf agentaddress') }
         it { is_expected.not_to contain_file_line('snmpd.conf agentaddress stale') }
+        it { is_expected.not_to contain_exec('snmpd.conf agentaddress duplicates') }
         it { is_expected.to contain_file_line('snmpd.conf syslocation') }
       end
 

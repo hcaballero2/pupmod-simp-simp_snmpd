@@ -282,6 +282,21 @@ describe 'simp_snmpd class' do
     end
   end
 
+  context 'on a node whose snmpd.conf repeats the agentaddress line' do
+    it 'keeps one agentaddress line, because snmpd refuses to start when an address is named twice' do
+      hosts.each do |node|
+        on(node, "printf 'agentaddress udp:127.0.0.1:161\\nagentaddress udp:127.0.0.1:161\\n' >> #{conf}")
+      end
+      hiera_on_all("---\nsimp_snmpd::agentaddress: ['udp:127.0.0.1:161']\n", hiera_yaml)
+      apply_on_all(bare_manifest, catch_failures: true)
+      apply_on_all(bare_manifest, catch_changes: true)
+      hosts.each do |node|
+        expect(on(node, "grep -ci '^agentaddress' #{conf}").stdout.strip).to eq('1')
+        on(node, "grep -Fx 'agentaddress udp:127.0.0.1:161' #{conf}")
+      end
+    end
+  end
+
   context 'on a node that still has what 4.1.0 or an earlier run wrote for a user and a view' do
     it 'removes the stale createUser line and the old view line of entries now set to absent' do
       hosts.each do |node|

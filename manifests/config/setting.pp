@@ -26,7 +26,8 @@
 #   * `unique`: like `directive`, but never adds a second line. Use it where a
 #     repeated line is an error: snmpd refuses to start when `agentaddress`
 #     names the same address twice. Lines for the key with another value are
-#     removed, and the line is added if it is missing.
+#     removed, a repeated line is reduced to the first, and the line is added
+#     if it is missing.
 #   * `entry`: `key value` for a directive that can repeat (`includeDir`). It
 #     adds or removes only the line with this value.
 #   * `shell`: `key="value"`, for a sysconfig file.
@@ -88,11 +89,29 @@ define simp_snmpd::config::setting (
       file_line { "${title} stale":
         ensure            => 'absent',
         path              => $path,
-        match             => "^\\s*(?i:${_key})\\s+(?!${_value}\\s*\$)",
+        match             => "^\\s*(?i:${_key})\\s++(?!${_value}\\s*\$)",
         match_for_absence => true,
         multiple          => true,
         require           => Package[$simp_snmpd::package_name],
-        before            => File_line[$title],
+        before            => Exec["${title} duplicates"],
+      }
+
+      # ... and keep only the first of the lines that remain. file_line counts
+      # the line as in sync once one exact copy exists, so it never removes a
+      # repeat. The file is rewritten in place, so its owner, mode and SELinux
+      # context stay as they are.
+      $_file       = shell_escape($path)
+      $_awk_key    = shell_escape(downcase($key))
+      $_awk_dedupe = 'tolower($1) == k && seen++ { next } { print }'
+      $_awk_count  = 'tolower($1) == k { n++ } END { print n + 0 }'
+
+      exec { "${title} duplicates":
+        command  => "t=$(mktemp) && awk -v k=${_awk_key} '${_awk_dedupe}' ${_file} > \"\$t\" && cat \"\$t\" > ${_file}; rc=\$?; rm -f \"\$t\"; exit \$rc",
+        onlyif   => "test -f ${_file} && test \"$(awk -v k=${_awk_key} '${_awk_count}' ${_file})\" -gt 1",
+        provider => 'shell',
+        path     => ['/bin', '/usr/bin'],
+        require  => Package[$simp_snmpd::package_name],
+        before   => File_line[$title],
       }
     }
 

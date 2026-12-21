@@ -925,7 +925,8 @@ Data type: `Enum['directive', 'unique', 'entry', 'shell']`
 * `unique`: like `directive`, but never adds a second line. Use it where a
   repeated line is an error: snmpd refuses to start when `agentaddress`
   names the same address twice. Lines for the key with another value are
-  removed, and the line is added if it is missing.
+  removed, a repeated line is reduced to the first, and the line is added
+  if it is missing.
 * `entry`: `key value` for a directive that can repeat (`includeDir`). It
   adds or removes only the line with this value.
 * `shell`: `key="value"`, for a sysconfig file.
