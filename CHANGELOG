@@ -39,7 +39,9 @@
   left alone. When set, they change only those modes. The files and directories
   this module creates use `0600` and `0750` when they are `undef`.
 - Accept `ensure: absent` on a user in `simp_snmpd::v3_users_hash` and on a
-  view, group or access rule, to remove it.
+  view, group or access rule, to remove it. An access rule set to `absent` has
+  to name its `groups`, so that the lines an earlier release wrote for them
+  are found.
 - Add `simp_snmpd::dlmods_entries`, a Hash of module name to its options (the
   new `Simp_snmpd::EntryOptions` type), where `ensure: absent` removes one.
   Deprecate `simp_snmpd::dlmods`, which still applies after
